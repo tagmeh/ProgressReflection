@@ -21,6 +21,11 @@
     "IsInInstance",
     "UnitIsDeadOrGhost",
     "UnitClass",
-    "RAID_CLASS_COLORS"
+    "RAID_CLASS_COLORS",
+    "UnitCanAttack",
+    "DAMAGE_METER_TYPE_DAMAGE_DONE",
+    "DAMAGE_METER_TYPE_DAMAGE_TAKEN",
+    "DAMAGE_METER_TYPE_HEALING_DONE",
+    "wipe"
   ]
 }

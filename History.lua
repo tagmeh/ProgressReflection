@@ -1,8 +1,10 @@
--- Keeps the last successful kill of each boss in ProgressReflectionDB.kills.
+-- Keeps the last successful kills of each boss, newest first, in ProgressReflectionDB.fights.
 -- Outside instances an ordinary fight counts as a boss, named after its enemy, so the addon can be tested.
 -- The API definitions type unit tokens and issecretvalue's argument too narrowly.
 ---@diagnostic disable: param-type-mismatch
 local _, ns = ...
+
+local KEEP_KILLS = 4
 
 -- The fight being measured: started, and ended once it is over but not yet saved.
 local fight
@@ -22,8 +24,8 @@ function ns.PlayerData(sessionID, meterType)
   return session
 end
 
-function ns.LastKill(key)
-  return ProgressReflectionDB.kills and ProgressReflectionDB.kills[key]
+function ns.PastFights(key)
+  return ProgressReflectionDB.fights and ProgressReflectionDB.fights[key]
 end
 
 -- The player's total for one meter type, or nil while the game keeps it secret.
@@ -35,10 +37,14 @@ local function playerTotal(sessionID, meterType)
   return source and amount or 0
 end
 
+-- The player's totals by type key, or nil while any of them is still secret.
 local function totals(sessionID)
-  local done = playerTotal(sessionID, Enum.DamageMeterType.DamageDone)
-  local taken = playerTotal(sessionID, Enum.DamageMeterType.DamageTaken)
-  if done and taken then return done, taken end
+  local amounts = {}
+  for _, kind in ipairs(ns.TYPES) do
+    amounts[kind.key] = playerTotal(sessionID, kind.meterType)
+    if not amounts[kind.key] then return nil end
+  end
+  return amounts
 end
 
 local function start(info)
@@ -47,8 +53,9 @@ local function start(info)
   local session = ns.NewestSession()
   if session and session.durationSeconds and session.durationSeconds > 0 then
     info.baseID = session.sessionID
-    info.baseDone, info.baseTaken = totals(session.sessionID)
+    info.base = totals(session.sessionID)
   end
+  ns.CurveStart()
   fight = info
   ns.MeterStart(info)
 end
@@ -56,6 +63,7 @@ end
 -- The fight does not count: a wipe or a death.
 local function discard()
   fight = nil
+  ns.CurveStop()
   ns.MeterStop()
 end
 
@@ -66,6 +74,7 @@ local function stop()
     return
   end
   ns.MeterStop()
+  fight.hits = ns.CurveStop()
   fight.duration = GetTime() - fight.startTime
   fight.sessionID = session.sessionID
   fight.name = fight.name or session.name
@@ -73,28 +82,33 @@ end
 
 local function save()
   if not fight or not fight.duration then return end
-  local done, taken = totals(fight.sessionID)
-  if not done then return end -- still secret: a later event tries again
-  if fight.baseID == fight.sessionID and fight.baseDone then
-    done, taken = done - fight.baseDone, taken - fight.baseTaken
+  local amounts = totals(fight.sessionID)
+  if not amounts then return end -- still secret: a later event tries again
+  if fight.baseID == fight.sessionID and fight.base then
+    for key, amount in pairs(fight.base) do amounts[key] = amounts[key] - amount end
   end
   local key = fight.key or ("mob:" .. fight.name)
-  local name, duration = fight.name, fight.duration
+  local name, duration, startTime, hits = fight.name, fight.duration, fight.startTime, fight.hits
   fight = nil
-  if duration <= 0 or (done == 0 and taken == 0) then return end
+  if duration <= 0 or (amounts.done == 0 and amounts.taken == 0) then return end
 
-  local kills = ProgressReflectionDB.kills or {}
-  ProgressReflectionDB.kills = kills
-  local previous = kills[key]
-  kills[key] = {
-    name = name,
-    duration = duration,
-    damageDone = done,
-    damageTaken = taken,
-    date = date("%Y-%m-%d %H:%M:%S"),
-  }
-  ns.MeterResult(kills[key], previous)
-  print(ns.T("kill_saved", name, duration, done / duration, taken / duration))
+  local record = { duration = duration, date = date("%Y-%m-%d %H:%M:%S"), curve = {} }
+  for _, kind in ipairs(ns.TYPES) do
+    local typeHits = hits[kind.key]
+    record[kind.key] = amounts[kind.key]
+    record.curve[kind.key] = ns.CurveBuild(typeHits, startTime, duration, amounts[kind.key])
+    -- Kept so the saved file shows whether the game let us read hit sizes.
+    if typeHits.secret then record.secretHits = true end
+  end
+
+  local fights = ProgressReflectionDB.fights or {}
+  ProgressReflectionDB.fights = fights
+  local previous = fights[key] or {}
+  local kept = { record }
+  for i = 1, math.min(#previous, KEEP_KILLS - 1) do kept[i + 1] = previous[i] end
+  fights[key] = kept
+  ns.MeterResult(name, record, previous)
+  print(ns.T("kill_saved", name, duration, amounts.done / duration, amounts.taken / duration))
 end
 
 local frame = CreateFrame("Frame")

@@ -10,6 +10,7 @@ Locales.lua
 Settings.lua
 MinimapButton.lua
 Core.lua
+Curve.lua
 History.lua
 Meter.lua
 Probe.lua

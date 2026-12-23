@@ -23,6 +23,11 @@ Tested 2026-12-23 in one open-world mob fight (Combat restriction only, no boss 
 - Because duration is readable in combat, a ghost bar can show pastPerSecond * duration (its total at this
   moment) next to the live secret total on the same saved scale.
 
+- A session's name (GetAvailableCombatSessions) is readable in combat, but "" for a moment at the start.
+- A ghost's curve comes from UNIT_COMBAT on "player" and "target" (no source, no spell), scaled to the
+  meter's total. Tested 2026-12-23 on open-world mobs: the amount is secret, so every hit weighs the same
+  (saved fights have secretHits = true). The timing is captured.
+- A secret cannot be compared, so the current fight cannot be sorted among the ghosts until combat ends.
 - One meter session does not equal one fight: a pull within seconds of the last carries on in the same
   session, and its duration can grow about 3 s after combat ends. `History.lua` therefore times fights
   with GetTime() and subtracts what the session already held when the fight began.
@@ -36,8 +41,7 @@ Still from API docs and community reports, not tested:
   restrictions lift.
 - So a live race is plausible: the current bar is fed the secret value, the ghost bar is animated from
   saved numbers on the same scale. A live "ahead/behind by N" number is not possible.
-- A saved kill gives totals and averages, not a damage-over-time curve. Unless testing shows otherwise,
-  the ghost runs at the past kill's average pace.
+- The meter gives totals only, no damage-over-time curve.
 - Open: repeat the probe on a real boss (Encounter restriction), and check that party dungeon bosses fire
   ENCOUNTER_START / ENCOUNTER_END.
 
