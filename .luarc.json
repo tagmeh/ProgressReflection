@@ -1,0 +1,13 @@
+{
+  "runtime.version": "Lua 5.1",
+  "workspace.library": [".luals"],
+  "workspace.preloadFileSize": 2000,
+  "workspace.ignoreDir": [".claude", ".vscode"],
+  "diagnostics.globals": [
+    "CreateFrame",
+    "SlashCmdList",
+    "SLASH_PROGRESSREFLECTION1",
+    "SLASH_PROGRESSREFLECTION2",
+    "ProgressReflectionDB"
+  ]
+}

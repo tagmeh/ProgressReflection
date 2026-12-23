@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Progress Reflection
+## Notes: Race your own past boss kills: compare your damage done and damage taken per second, boss by boss.
+## Author: Taggy Twoshields
+## Version: 0.1.0
+## SavedVariablesPerCharacter: ProgressReflectionDB
+Locales.lua
+Core.lua

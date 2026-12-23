@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "wowapi": { "type": "http", "url": "https://wowaddons.gg/mcp" }
+  }
+}
