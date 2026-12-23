@@ -15,7 +15,7 @@ Tested 2026-12-23 in one open-world mob fight (Combat restriction only, no boss 
   fields are secret. Readable: isLocalPlayer, classFilename, GetSessionDurationSeconds(Current) and the
   durationSeconds from GetAvailableCombatSessions().
 - StatusBar:SetMinMaxValues / SetValue, FontString:SetText and AbbreviateLargeNumbers accept the secrets
-  (no error; on-screen rendering not yet confirmed).
+  (no error, and the bar was seen on screen).
 - Spell breakdown in combat: GetCombatSessionSourceFromType works with UnitGUID("player"), errors with the
   secret sourceGUID.
 - Everything above except specIconID is readable already at PLAYER_REGEN_ENABLED.

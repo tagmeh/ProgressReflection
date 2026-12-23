@@ -25,6 +25,8 @@ SLASH_PROGRESSREFLECTION2 = "/progressreflection"
 SlashCmdList.PROGRESSREFLECTION = function(message)
   if message == "probe" then
     ns.Probe()
+  elseif message == "meter" then
+    ns.ToggleMeter()
   else
     printStatus()
   end

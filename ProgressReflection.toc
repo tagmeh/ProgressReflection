@@ -11,4 +11,5 @@ Settings.lua
 MinimapButton.lua
 Core.lua
 History.lua
+Meter.lua
 Probe.lua

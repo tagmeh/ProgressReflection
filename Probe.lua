@@ -30,11 +30,6 @@ local function call(fn, ...)
   return nil, "error: " .. tostring(describe(result))
 end
 
-local function try(fn, ...)
-  local ok, err = pcall(fn, ...)
-  return ok and "ok" or "error: " .. tostring(describe(err))
-end
-
 -- The local player's row, or nil when it cannot be told apart.
 local function findPlayer(session)
   local ok, found = pcall(function()
@@ -43,31 +38,6 @@ local function findPlayer(session)
     end
   end)
   return ok and found or nil
-end
-
-local bar = CreateFrame("StatusBar", nil, UIParent)
-bar:SetSize(220, 18)
-bar:SetPoint("TOP", 0, -160)
-bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-bar:SetStatusBarColor(0.2, 0.8, 0.4)
-local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-label:SetPoint("CENTER")
-bar:Hide()
-
--- Can a secret value drive a bar whose scale is a plain saved number (the ghost race)?
-local function testWidgets(session, player)
-  return {
-    barOwnScale = try(function()
-      bar:SetMinMaxValues(0, session.maxAmount)
-      bar:SetValue(player.totalAmount)
-    end),
-    barSavedScale = try(function()
-      bar:SetMinMaxValues(0, ProgressReflectionDB.probeScale or 100)
-      bar:SetValue(player.amountPerSecond)
-    end),
-    setText = try(function() label:SetText(player.amountPerSecond) end),
-    abbreviate = try(function() label:SetText(AbbreviateLargeNumbers(player.amountPerSecond)) end),
-  }
 end
 
 local function snapshot(target, reason)
@@ -91,7 +61,6 @@ local function snapshot(target, reason)
     local player = session and findPlayer(session)
     if player then
       result.player = describe(player)
-      result.widgets = testWidgets(session, player)
       result.spellsBySourceGUID = select(2,
         call(C_DamageMeter.GetCombatSessionSourceFromType, current, meterType, player.sourceGUID))
     end
@@ -136,28 +105,13 @@ local function newFight(info)
   return info
 end
 
-local function updateBar()
-  local session = call(C_DamageMeter.GetCombatSessionFromType,
-    Enum.DamageMeterSessionType.Current, Enum.DamageMeterType.DamageDone)
-  local player = session and findPlayer(session)
-  if player then testWidgets(session, player) end
-end
-
 local function stopTicker()
   if ticker then ticker:Cancel() end
   ticker = nil
 end
 
 local function finish(target)
-  -- After the fight the numbers should be readable: use them to scale the next fight's test bar.
-  pcall(function()
-    local session = C_DamageMeter.GetCombatSessionFromType(
-      Enum.DamageMeterSessionType.Current, Enum.DamageMeterType.DamageDone)
-    local perSecond = findPlayer(session).amountPerSecond
-    if not issecretvalue(perSecond) and perSecond > 0 then ProgressReflectionDB.probeScale = perSecond * 1.5 end
-  end)
   if fight == target then fight = nil end
-  bar:Hide()
   print("Progress Reflection probe: fight recorded. /reload writes it to disk.")
 end
 
@@ -166,12 +120,10 @@ local function startFight(info)
   local target = newFight(info)
   fight = target
   print("Progress Reflection probe: recording " .. tostring(target.encounterName) .. ".")
-  bar:Show()
   snapshot(target, "encounter start")
   local seconds = 0
   ticker = C_Timer.NewTicker(1, function()
     seconds = seconds + 1
-    updateBar()
     if (seconds == 3 or seconds % 10 == 0) and #target.snapshots < MAX_DURING then
       snapshot(target, "during, " .. seconds .. "s")
     end

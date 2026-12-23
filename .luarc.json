@@ -19,6 +19,8 @@
     "GameTooltip",
     "GameTooltip_Hide",
     "IsInInstance",
-    "UnitIsDeadOrGhost"
+    "UnitIsDeadOrGhost",
+    "UnitClass",
+    "RAID_CLASS_COLORS"
   ]
 }
