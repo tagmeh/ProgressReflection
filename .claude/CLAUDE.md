@@ -8,20 +8,41 @@ The player sees only their own damage done per second and damage taken per secon
 against their previous successful kills of that boss: ideally a live meter racing a "ghost" of a past kill,
 otherwise a comparison (including damage breakdown) after the kill.
 
-## Platform limits (from API docs and community reports; none tested in this client yet)
+## Platform limits
+Tested 2026-12-23 in one open-world mob fight (Combat restriction only, no boss encounter yet):
+- C_DamageMeter returned data although GetCVarBool("damageMeterEnabled") was false.
+- In combat, totalAmount, amountPerSecond, maxAmount, name, sourceGUID, session.durationSeconds and spell
+  fields are secret. Readable: isLocalPlayer, classFilename, GetSessionDurationSeconds(Current) and the
+  durationSeconds from GetAvailableCombatSessions().
+- StatusBar:SetMinMaxValues / SetValue, FontString:SetText and AbbreviateLargeNumbers accept the secrets
+  (no error; on-screen rendering not yet confirmed).
+- Spell breakdown in combat: GetCombatSessionSourceFromType works with UnitGUID("player"), errors with the
+  secret sourceGUID.
+- Everything above except specIconID is readable already at PLAYER_REGEN_ENABLED.
+- Session amountPerSecond = totalAmount / duration. DamageMeterType.Dps returned the same data as DamageDone.
+- Because duration is readable in combat, a ghost bar can show pastPerSecond * duration (its total at this
+  moment) next to the live secret total on the same saved scale.
+
+Still from API docs and community reports, not tested:
 - No combat log: registering COMBAT_LOG_EVENT_UNFILTERED is blocked for addons.
 - Boss start/end: ENCOUNTER_START / ENCOUNTER_END (encounterID, difficultyID, groupSize, success).
-- Numbers come from C_DamageMeter (DamageDone, Dps, DamageTaken, per-spell breakdown). Needs the built-in
-  damage meter enabled; never flip that setting silently.
-- During combat those numbers are secret values: they can be passed to StatusBar:SetValue and
-  FontString:SetText, but not compared, added, formatted, or relied on in SavedVariables.
-  Save results only after combat restrictions lift.
+- Numbers come from C_DamageMeter (DamageDone, DamageTaken, per-spell breakdown). Never change the player's
+  damage meter setting.
+- Secret values cannot be compared, added, or relied on in SavedVariables: save results only after combat
+  restrictions lift.
 - So a live race is plausible: the current bar is fed the secret value, the ghost bar is animated from
   saved numbers on the same scale. A live "ahead/behind by N" number is not possible.
 - A saved kill gives totals and averages, not a damage-over-time curve. Unless testing shows otherwise,
   the ghost runs at the past kill's average pace.
-- First feature task: in a real boss fight, confirm with issecretvalue() what C_DamageMeter returns during
-  and after the encounter, and whether party dungeon bosses fire ENCOUNTER_START / ENCOUNTER_END.
+- Open: repeat the probe on a real boss (Encounter restriction), and check that party dungeon bosses fire
+  ENCOUNTER_START / ENCOUNTER_END.
+
+## Probe (temporary)
+`Probe.lua` records C_DamageMeter returns around encounters (any other fight counts as a stand-in
+"test fight", which has no Encounter restriction) and on `/reflection probe`, into
+`ProgressReflectionDB.probe`, readable after /reload in
+WTF/Account/<account>/<realm>/<character>/SavedVariables/ProgressReflection.lua. Delete it once findings are
+written above.
 
 ## UI: match the WoW Forever default
 Meter, saved boss kills and settings look and behave like Blizzard's own UI. Use Blizzard templates, atlases

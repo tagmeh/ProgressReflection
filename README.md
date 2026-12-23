@@ -7,3 +7,5 @@ In development. Version 0.1.0 only loads, says so in chat and answers its chat c
 ## How to use the addon
 
 A chat message at login shows that it is loaded. Type `/reflection` or `/progressreflection` to see it again.
+
+The minimap button opens the settings (also under Options > AddOns > Progress Reflection) and can be dragged around the minimap. Untick **Display minimap button** there to hide it.

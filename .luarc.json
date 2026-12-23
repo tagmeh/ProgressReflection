@@ -5,9 +5,18 @@
   "workspace.ignoreDir": [".claude", ".vscode"],
   "diagnostics.globals": [
     "CreateFrame",
+    "UIParent",
+    "InCombatLockdown",
+    "date",
     "SlashCmdList",
     "SLASH_PROGRESSREFLECTION1",
     "SLASH_PROGRESSREFLECTION2",
-    "ProgressReflectionDB"
+    "ProgressReflectionDB",
+    "ProgressReflectionSettings",
+    "Settings",
+    "CreateSettingsListSectionHeaderInitializer",
+    "Minimap",
+    "GameTooltip",
+    "GameTooltip_Hide"
   ]
 }

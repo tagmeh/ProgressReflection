@@ -3,6 +3,11 @@
 ## Notes: Race your own past boss kills: compare your damage done and damage taken per second, boss by boss.
 ## Author: Taggy Twoshields
 ## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
+## SavedVariables: ProgressReflectionSettings
 ## SavedVariablesPerCharacter: ProgressReflectionDB
 Locales.lua
+Settings.lua
+MinimapButton.lua
 Core.lua
+Probe.lua

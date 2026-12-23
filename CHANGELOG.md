@@ -3,3 +3,5 @@
 ### Added
 
 - The addon loads, says so in chat at login and answers `/reflection`.
+- A minimap button that opens the settings.
+- A settings page under Options > AddOns with "Display minimap button".
