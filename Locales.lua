@@ -11,6 +11,7 @@ local S = {
     minimap_click = "Click to open settings.",
     minimap_drag = "Drag to move this button.",
     settings_in_combat = "|cff33ff99Progress Reflection|r: settings cannot be opened in combat.",
+    kill_saved = "|cff33ff99Progress Reflection|r: saved %s (%.0f s, %.1f damage per second, %.1f taken per second).",
   },
 }
 

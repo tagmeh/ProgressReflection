@@ -17,6 +17,8 @@
     "CreateSettingsListSectionHeaderInitializer",
     "Minimap",
     "GameTooltip",
-    "GameTooltip_Hide"
+    "GameTooltip_Hide",
+    "IsInInstance",
+    "UnitIsDeadOrGhost"
   ]
 }

@@ -2,7 +2,7 @@ Progress Reflection compares your boss fights in World of Warcraft Forever with 
 
 ## What it does
 
-In development. Version 0.1.0 only loads, says so in chat and answers its chat command; it records nothing yet.
+In development. Version 0.1.0 saves your damage done and damage taken for your last kill of each boss. Outside dungeons and raids, ordinary fights you survive are saved too, under the enemy's name. There is no meter to compare them yet.
 
 ## How to use the addon
 

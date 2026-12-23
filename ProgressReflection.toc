@@ -10,4 +10,5 @@ Locales.lua
 Settings.lua
 MinimapButton.lua
 Core.lua
+History.lua
 Probe.lua

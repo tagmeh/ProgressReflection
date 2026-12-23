@@ -23,6 +23,10 @@ Tested 2026-12-23 in one open-world mob fight (Combat restriction only, no boss 
 - Because duration is readable in combat, a ghost bar can show pastPerSecond * duration (its total at this
   moment) next to the live secret total on the same saved scale.
 
+- One meter session does not equal one fight: a pull within seconds of the last carries on in the same
+  session, and its duration can grow about 3 s after combat ends. `History.lua` therefore times fights
+  with GetTime() and subtracts what the session already held when the fight began.
+
 Still from API docs and community reports, not tested:
 - No combat log: registering COMBAT_LOG_EVENT_UNFILTERED is blocked for addons.
 - Boss start/end: ENCOUNTER_START / ENCOUNTER_END (encounterID, difficultyID, groupSize, success).
