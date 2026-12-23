@@ -1,0 +1,7 @@
+{
+  "editor.formatOnSave": true,
+  "[lua]": {
+    // Use StyLua for formatting, keep Lua LS for intellisense
+    "editor.defaultFormatter": "JohnnyMorganz.stylua"
+  }
+}
