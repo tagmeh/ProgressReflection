@@ -1,23 +1,42 @@
 -- The race window, in the look of Blizzard's damage meter: one type at a time, your fight next to the
 -- "ghosts" of past kills, as many as the Display setting asks for; the list scrolls. Live values may be secret: they are only passed on to widgets.
 -- A secret cannot be compared either, so during a fight your row stays on top and only the ghosts are
--- sorted. After the kill all rows are sorted together.
+-- sorted. After the kill all rows are sorted together. The enemy's name in the header is a menu of the most
+-- recent enemies with saved kills, to look at one of them against its own earlier kills.
+-- The API definitions type issecretvalue's argument too narrowly.
+---@diagnostic disable: param-type-mismatch
 ---@class ProgressReflection
 local ns = select(2, ...)
 
 -- Geometry from Blizzard_DamageMeter's session window and entry templates.
 local ROWS = 5 -- rows of the untouched window; more are scrolled to
 local MAX_PAST = 40
-local LINGER = 10 -- seconds the meter stays after combat when it only shows in combat
+local FADE = 6 -- seconds the meter takes to fade out after combat when it only shows in combat
+local MENU_ENEMIES = 20
 local HEADER_HEIGHT = 32
 local ROWS_TOP = HEADER_HEIGHT + 2
 local MIN_WIDTH, MAX_WIDTH, MAX_HEIGHT = 200, 600, 400
 local HEADER_BUTTONS = 56 -- room the gear and minimize buttons take
+local ARROW_SIZE = 16
 
-local window, background, content, dropdown, typeName, enemy, minimizeButton, resizeButton, ticker
-local box, view
-local inCombat, linger
-local fight, result -- what is on screen: a fight in progress, or a finished one
+local window, background, content, dropdown, typeName, enemyButton, enemy, arrow, gear, minimizeButton, resizeButton
+local box, view, ticker
+local inCombat
+local fadeLeft -- seconds of fading left, or nil while not fading
+local pinned -- /pr show asked for the meter although the visibility setting would hide it
+
+---@class ProgressReflection.Result A finished fight, or an enemy picked from the header's menu.
+---@field key string? nil when the enemy's name never became readable
+---@field name string?
+---@field record ProgressReflection.Record? the kill compared with the ones before it
+---@field previous ProgressReflection.Record[]
+---@field latest boolean? record is a saved kill picked from the menu, not the fight just fought
+---@field note string? why the last fight was not saved
+
+---@type ProgressReflection.FightInfo?
+local fight
+---@type ProgressReflection.Result?
+local result -- fight and result are what is on screen: a fight in progress, or a finished one
 
 ---@class ProgressReflection.Entry What one meter row shows.
 ---@field source (ProgressReflection.Record|"live")? what a click breaks down
@@ -30,6 +49,7 @@ local fight, result -- what is on screen: a fight in progress, or a finished one
 ---@field total string? the text left of the parentheses; nil for no text
 ---@field perSecond string?
 ---@field order number what the rows are sorted by
+---@field key string? the enemy's saved kills
 
 ---@type ProgressReflection.Entry[]
 local entries = {} -- reused on every tick
@@ -57,7 +77,7 @@ end
 ---@param row ProgressReflection.Widget
 ---@param entry ProgressReflection.Entry
 local function paint(row, entry)
-  row.source, row.label = entry.source, entry.name
+  row.source, row.label, row.key = entry.source, entry.name, entry.key
   ---@diagnostic disable-next-line: param-type-mismatch (the definitions type unit tokens too narrowly)
   local _, class = UnitClass("player")
   if entry.isYou then
@@ -90,7 +110,7 @@ local function add(source, isYou, name)
   used = used + 1
   local entry = entries[used] or {}
   entries[used] = entry
-  entry.source, entry.isYou, entry.name, entry.rank = source, isYou, name, nil
+  entry.source, entry.isYou, entry.name, entry.rank, entry.key = source, isYou, name, nil, nil
   entry.min, entry.max, entry.value, entry.total, entry.perSecond, entry.order = 0, 1, 0, nil, nil, 0
   return entry
 end
@@ -109,15 +129,18 @@ local function show()
   end
 end
 
---- The row label of a past kill.
----@param record ProgressReflection.Record
----@return string
-local function killName(record) return ns.T("kill_row", record.date:sub(6, 16), record.duration) end
-
---- Gives the enemy's name what the type name and the buttons leave of the header.
+--- Sizes the enemy's name and its menu arrow to the room the type name and the buttons leave of the header.
+--- The menu button only covers the name, so the rest of the header still drags the window.
 local function fitTitle()
-  local room = window:GetWidth() - 9 - dropdown:GetWidth() - typeName:GetStringWidth() - HEADER_BUTTONS
-  enemy:SetWidth(math.max(1, room))
+  local room = math.max(1, window:GetWidth() - 9 - dropdown:GetWidth() - typeName:GetStringWidth() - HEADER_BUTTONS)
+  -- During a fight the name may be secret, so it cannot be measured; there is no menu then anyway.
+  local usable = not fight
+  local width = room
+  if usable then width = math.min(room, enemy:GetUnboundedStringWidth() + ARROW_SIZE) end
+  enemyButton:SetWidth(width)
+  enemyButton:EnableMouse(usable)
+  arrow:SetShown(usable)
+  enemy:SetWidth(math.max(1, usable and width - ARROW_SIZE or width))
 end
 
 --- Shows the enemy's name, or the addon's without one.
@@ -130,6 +153,10 @@ local function setTitle(name)
   end
   fitTitle()
 end
+
+--- A row without a bar that says why there is nothing, or why the fight was not saved.
+---@param text string
+local function addNote(text) add(nil, false, text) end
 
 --- Calls take for every past kill the Display setting asks for.
 ---@param past ProgressReflection.Record[]? newest first
@@ -147,26 +174,40 @@ local function eachShown(past, type, take)
   end
 end
 
+--- The enemy of the fight in progress: its saved kills' key and its name, each nil or secret until known.
+---@return string? key
+---@return string? name
+local function fightEnemy()
+  ---@cast fight -nil
+  local key, name = fight.key, fight.name
+  if key then return key, name end
+  local session = ns.NewestSession()
+  name = name or (session and session.name)
+  -- Empty for a moment at the start of a fight.
+  if name and not issecretvalue(name) and name ~= "" then key = "mob:" .. name end
+  return key, name
+end
+
 --- Your running numbers against the ghosts at the same moment of their fight.
 local function drawLive()
+  ---@cast fight -nil
   local session = ns.NewestSession()
   if not session then return end
   local kind = ns.SelectedType()
-  local key, name = fight.key, fight.name
-  if not key then
-    name = session.name
-    -- Empty for a moment at the start of a fight.
-    if not issecretvalue(name) and name ~= "" then key = "mob:" .. name end
-  end
+  local key, name = fightEnemy()
   setTitle(name)
 
-  local elapsed = GetTime() - fight.startTime
+  -- A fight that is over, waiting for its numbers, stops the clock.
+  local elapsed = fight.duration or GetTime() - fight.startTime
+  local past = key and ns.PastFights(key)
+  local best = past and ns.BestFight(past, kind.key, 1)
   local count, scale = 0, nil
-  eachShown(key and ns.PastFights(key), kind.key, function(record)
+  eachShown(past, kind.key, function(record)
     count = count + 1
     local ghost = ghosts[count] or {}
     ghosts[count] = ghost
-    ghost.record = record
+    ---@cast past -nil
+    ghost.record, ghost.last = record, record == past[1]
     ghost.value = ns.CurveAt(record.curve[kind.key], record[kind.key], record.duration, elapsed)
     -- A bar is full at the highest total any of the shown kills reached.
     scale = math.max(scale or 1, record[kind.key])
@@ -174,12 +215,14 @@ local function drawLive()
   for i = count + 1, #ghosts do
     ghosts[i] = nil
   end
-  table.sort(ghosts, function(a, b) return a.value > b.value end)
+  local sign = ns.Sign(kind.key)
+  table.sort(ghosts, function(a, b) return sign * a.value > sign * b.value end)
 
   local data, source = ns.PlayerData(session.sessionID, kind.meterType)
   -- What a carried-on meter session held before this pull.
   local base = session.sessionID == fight.baseID and fight.base and fight.base[kind.key]
   local you = add("live", true, ns.T("current"))
+  you.key = key
   you.min = base or 0
   you.max = scale and (base or 0) + scale or data.maxAmount
   you.value = source and source.totalAmount or base or 0
@@ -192,38 +235,71 @@ local function drawLive()
 
   for i = 1, count do
     local record, amount = ghosts[i].record, ghosts[i].value
-    local entry = add(record, false, killName(record))
+    local entry = add(record, false, ns.KillName(record, record == best, ghosts[i].last, true))
+    entry.key = key
     entry.max, entry.value = scale or 1, amount
     local seconds = math.max(1, math.min(elapsed, record.duration))
     entry.total, entry.perSecond = ns.FormatAmount(amount), ns.FormatAmount(amount / seconds)
   end
-  if count == 0 and ProgressReflectionSettings.meterMode ~= "current" then add(nil, false, ns.T("no_kill")) end
+  if count == 0 and ProgressReflectionSettings.meterMode ~= "current" then addNote(ns.T("no_kill")) end
 end
 
---- The finished fight among the kills before it, by per-second value: totals on one enemy hardly differ.
+--- A finished fight, or the latest kill of a picked enemy, among the kills before it. Ranked by per-second
+--- value, totals on one enemy hardly differ; for damage taken the least comes first.
 local function drawResult()
   local kind = ns.SelectedType()
-  setTitle(result.name)
+  local shown = result --[[@as ProgressReflection.Result]]
+  setTitle(shown.name)
+  local previous = shown.previous
+  local best = ns.BestFight(previous, kind.key, 1)
+  local scale = 1
   local function addKill(record)
-    local isYou = record == result.record
-    local entry = add(record, isYou, isYou and ns.T("current") or killName(record))
+    local isYou = record == shown.record
+    local name
+    if isYou then
+      name = ns.T(shown.latest and "latest" or "current")
+    else
+      name = ns.KillName(record, record == best, record == previous[1], true)
+    end
+    local entry = add(record, isYou, name)
+    entry.key = shown.key
     entry.order = record[kind.key] / record.duration
     entry.value = entry.order
+    scale = math.max(scale, entry.order)
     entry.total, entry.perSecond = ns.FormatAmount(record[kind.key]), ns.FormatAmount(entry.order)
   end
-  addKill(result.record)
-  eachShown(result.previous, kind.key, addKill)
+
+  if shown.record then
+    addKill(shown.record)
+    -- A picked enemy is there to be compared, even when the meter shows only the current fight.
+    if shown.latest and ProgressReflectionSettings.meterMode == "current" then
+      if best then addKill(best) end
+    else
+      eachShown(previous, kind.key, addKill)
+    end
+  end
 
   -- Only the entries of this draw take part.
   for i = #entries, used + 1, -1 do
     entries[i] = nil
   end
-  table.sort(entries, function(a, b) return a.order > b.order end)
-  local scale = math.max(entries[1].order, 1)
+  local sign = ns.Sign(kind.key)
+  table.sort(entries, function(a, b) return sign * a.order > sign * b.order end)
   for i, entry in ipairs(entries) do
     entry.max = scale
-    if used > 1 then entry.rank = i end
+    if #entries > 1 then entry.rank = i end
   end
+  if shown.note then addNote(shown.note) end
+end
+
+--- What the meter says before the first fight.
+---@return string
+local function idleNote()
+  local settings = ProgressReflectionSettings
+  if settings.recordBosses and not settings.recordTrash and not settings.recordTrivial then
+    return ns.T("only_bosses")
+  end
+  return ns.T("waiting")
 end
 
 --- Redraws the window. A hidden meter is drawn when it is shown again.
@@ -232,15 +308,38 @@ local function draw()
   if not window:IsShown() then return end
   typeName:SetText(ns.SelectedType().label)
   used = 0
-  if fight then
+  if ProgressReflectionSettings.disabled then
+    setTitle()
+    addNote(ns.T("tracking_off"))
+  elseif fight then
     drawLive()
   elseif result then
     drawResult()
   else
     setTitle()
+    addNote(idleNote())
   end
   show()
-  ns.AbilitiesRefresh(result and result.record)
+  -- A live breakdown turns into the saved fight's, not into that of an enemy picked from the menu.
+  ns.AbilitiesRefresh(result and not result.latest and result.record or nil)
+end
+
+--- Puts an enemy's latest saved kill on the meter, among its own earlier kills.
+---@param key string?
+---@param name string?
+---@param note string?
+local function browse(key, name, note)
+  -- A secret name cannot be measured for the header's menu, or matched with saved kills.
+  if name and issecretvalue(name) then name = nil end
+  local fights = key and ns.PastFights(key)
+  local previous = {}
+  for i = 2, fights and #fights or 0 do
+    ---@cast fights -nil
+    previous[i - 1] = fights[i]
+  end
+  fight, result =
+    nil, { key = key, name = name, record = fights and fights[1], previous = previous, latest = true, note = note }
+  draw()
 end
 
 --- Ends a drag and remembers the position.
@@ -269,6 +368,46 @@ local function setMinimized(minimized)
   window:SetHitRectInsets(0, 0, 0, minimized and window:GetHeight() - HEADER_HEIGHT or 0)
 end
 
+--- The alpha the game's meter has in Edit Mode.
+---@return number
+local function baseAlpha() return DamageMeter and DamageMeter:GetWindowAlpha() or 1 end
+
+--- Whether the mouse is on the meter, on its breakdown or in one of its menus.
+---@return boolean
+local function inUse()
+  local hidden = ProgressReflectionSettings.meterMinimized and window:GetHeight() - HEADER_HEIGHT or 0
+  return window:IsMouseOver(0, hidden)
+    or resizeButton.sizing
+    or resizeButton:IsShown() and resizeButton:IsMouseOver()
+    or dropdown:IsMenuOpen()
+    or enemyButton:IsMenuOpen()
+    or gear:IsMenuOpen()
+    or ns.AbilitiesInUse()
+end
+
+--- Ends a fade and makes the window solid again.
+local function stopFade()
+  fadeLeft = nil
+  if window then window:SetAlpha(baseAlpha()) end
+end
+
+--- One frame of the fade after combat: it starts over while the meter is in use.
+---@param elapsed number
+local function fade(elapsed)
+  if inUse() then
+    fadeLeft = FADE
+  else
+    fadeLeft = fadeLeft - elapsed
+  end
+  if fadeLeft > 0 then
+    window:SetAlpha(baseAlpha() * fadeLeft / FADE)
+  else
+    stopFade()
+    ns.AbilitiesClose()
+    window:Hide()
+  end
+end
+
 --- The resize handle only shows under the mouse, as on the game's meter.
 local function updateResizeButton()
   local settings = ProgressReflectionSettings
@@ -289,12 +428,31 @@ end
 local function initRow(row, index)
   if not row.bar then
     ns.SkinRow(row)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:RegisterForDrag("LeftButton")
     row:SetScript("OnDragStart", startMoving)
     row:SetScript("OnDragStop", saveLayout)
-    row:SetScript("OnClick", function(self)
-      if self.source then ns.ToggleAbilities(window, content, self.source, self.label) end
+    row:SetScript("OnClick", function(self, mouseButton)
+      if not self.source then return end
+      if mouseButton == "RightButton" then
+        -- The latest kill against this one; your own row gets the default opponent.
+        -- Never for an enemy without saved kills: the window would fall back to another one.
+        if self.key and ns.PastFights(self.key) then
+          ns.OpenCompare(self.key, self.source ~= "live" and self.source or nil)
+        end
+      else
+        ns.ToggleAbilities(window, content, self.source, self.label)
+      end
     end)
+    row:SetScript("OnEnter", function(self)
+      -- A hint only between fights, not over the race.
+      if not self.source or InCombatLockdown() then return end
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(ns.T("row_click"), 1, 1, 1)
+      GameTooltip:AddLine(ns.T("row_right_click"))
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", GameTooltip_Hide)
   end
   ns.StyleRow(row)
   paint(row, entries[index])
@@ -325,13 +483,9 @@ local function createTypeDropdown()
   dropdown.hasShadow = false
   dropdown:OnButtonStateChanged()
   local function isSelected(key) return ns.SelectedType().key == key end
-  local function choose(key)
-    ProgressReflectionSettings.meterType = key
-    draw()
-  end
   dropdown:SetupMenu(function(_, root)
     for _, kind in ipairs(ns.TYPES) do
-      root:CreateRadio(kind.label, isSelected, choose, kind.key)
+      root:CreateRadio(kind.label, isSelected, ns.SetMeterType, kind.key)
     end
   end)
 
@@ -339,9 +493,35 @@ local function createTypeDropdown()
   typeName:SetPoint("LEFT", dropdown.Arrow, "RIGHT", 0, 3)
 end
 
+--- The enemy's name, a menu of the enemies fought most recently that have saved kills.
+local function createEnemyDropdown()
+  enemyButton = CreateFrame("DropdownButton", nil, window)
+  enemyButton:SetHeight(ARROW_SIZE)
+  enemy = enemyButton:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  enemy:SetPoint("LEFT")
+  enemy:SetJustifyH("LEFT")
+  enemy:SetWordWrap(false)
+  arrow = enemyButton:CreateTexture(nil, "OVERLAY")
+  arrow:SetAtlas("common-dropdown-a-button-shadowless")
+  arrow:SetSize(ARROW_SIZE, ARROW_SIZE)
+  arrow:SetPoint("LEFT", enemy, "RIGHT")
+  enemyButton:HookScript("OnEnter", function() enemy:SetFontObject("GameFontHighlightSmall") end)
+  enemyButton:HookScript("OnLeave", function() enemy:SetFontObject("GameFontNormalSmall") end)
+
+  local function isShown(boss) return result ~= nil and result.key == boss.key end
+  local function pick(boss) browse(boss.key, boss.name) end
+  enemyButton:SetupMenu(function(_, root)
+    local bosses = ns.Bosses()
+    if #bosses == 0 then root:CreateTitle(ns.T("no_kills")) end
+    for i = 1, math.min(#bosses, MENU_ENEMIES) do
+      root:CreateRadio(bosses[i].name, isShown, pick, bosses[i])
+    end
+  end)
+end
+
 --- The gear, drawn like the one on the game's meter.
 local function createSettingsDropdown()
-  local gear = CreateFrame("DropdownButton", nil, window)
+  gear = CreateFrame("DropdownButton", nil, window)
   gear:SetSize(27, 27)
   gear:SetPoint("RIGHT", minimizeButton, "LEFT", -2, -2)
   local icon = gear:CreateTexture(nil, "ARTWORK")
@@ -406,10 +586,8 @@ local function build()
   minimizeButton:SetScript("OnClick", function() setMinimized(not ProgressReflectionSettings.meterMinimized) end)
   createSettingsDropdown()
 
-  enemy = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  enemy:SetPoint("BOTTOMLEFT", typeName, "BOTTOMRIGHT", 8, 0)
-  enemy:SetJustifyH("RIGHT")
-  enemy:SetWordWrap(false)
+  createEnemyDropdown()
+  enemyButton:SetPoint("BOTTOMLEFT", typeName, "BOTTOMRIGHT", 8, -2)
 
   content = CreateFrame("Frame", nil, window)
   content:SetAllPoints()
@@ -435,7 +613,10 @@ local function build()
   applyStyle()
   setMinimized(ProgressReflectionSettings.meterMinimized)
   window:SetScript("OnSizeChanged", fitTitle)
-  window:SetScript("OnUpdate", updateResizeButton)
+  window:SetScript("OnUpdate", function(_, elapsed)
+    updateResizeButton()
+    if fadeLeft then fade(elapsed) end
+  end)
   window:Hide()
 end
 
@@ -444,15 +625,11 @@ end
 local function wanted()
   local settings = ProgressReflectionSettings
   if settings.meterHidden or settings.disabled then return false end
+  if pinned then return true end
   if settings.meterVisibility == "combat" then return inCombat == true end
+  if settings.meterVisibility == "nocombat" then return not inCombat end
   if settings.meterVisibility == "instance" then return IsInInstance() == true end
   return true
-end
-
---- Cancels a pending hide after combat.
-local function stopLinger()
-  if linger then linger:Cancel() end
-  linger = nil
 end
 
 --- Stops the live redraw.
@@ -461,8 +638,18 @@ local function stopTicker()
   ticker = nil
 end
 
---- The fight does not count, or is waiting for its numbers: the window stays as it is.
+--- The fight is over and waiting for its numbers: the window stays as it is.
 function ns.MeterStop() stopTicker() end
+
+--- The fight does not count: a wipe, a death or nothing to save. The meter goes back to the enemy's saved
+--- kills, with a note saying why.
+---@param note string
+function ns.MeterDiscard(note)
+  stopTicker()
+  if not fight then return end
+  local key, name = fightEnemy()
+  browse(key, name, note)
+end
 
 --- Opens the race for a fight that just began.
 ---@param info ProgressReflection.FightInfo
@@ -472,31 +659,58 @@ function ns.MeterStart(info)
   applyStyle()
   fight, result = info, nil
   inCombat = true
-  stopLinger()
+  stopFade()
   window:SetShown(wanted())
   draw()
   box:ScrollToBegin()
   ticker = C_Timer.NewTicker(0.2, draw)
 end
 
---- Shows the saved kill among the ones before it.
----@param name string
----@param record ProgressReflection.Record
----@param previous ProgressReflection.Record[]
-function ns.MeterResult(name, record, previous)
-  stopTicker()
-  if not window then return end
-  fight, result = nil, { name = name, record = record, previous = previous }
-  draw()
-  -- Among many kills, start at this one.
-  if window:IsShown() then
-    for i, entry in ipairs(entries) do
-      if entry.source == record then box:ScrollToElementDataIndex(i, ScrollBoxConstants.AlignCenter) end
-    end
+--- Among many kills, starts the list at the one that just finished.
+local function scrollToResult()
+  if not result or not window:IsShown() then return end
+  for i, entry in ipairs(entries) do
+    if entry.source == result.record then box:ScrollToElementDataIndex(i, ScrollBoxConstants.AlignCenter) end
   end
 end
 
---- Redraws after the Display setting changed.
+--- Shows the finished kill among the ones before it.
+---@param key string
+---@param name string
+---@param record ProgressReflection.Record
+---@param previous ProgressReflection.Record[]
+---@param note string? why it was not saved
+function ns.MeterResult(key, name, record, previous, note)
+  stopTicker()
+  if not window then return end
+  fight, result = nil, { key = key, name = name, record = record, previous = previous, note = note }
+  draw()
+  scrollToResult()
+end
+
+--- Takes deleted kills off the meter.
+function ns.MeterKillsChanged()
+  if not window or not result or not result.key then return end
+  if result.latest then
+    if ns.PastFights(result.key) then
+      browse(result.key, result.name, result.note)
+    else
+      result = nil
+      draw()
+    end
+    return
+  end
+  local saved = {}
+  for _, record in ipairs(ns.PastFights(result.key) or {}) do
+    saved[record] = true
+  end
+  for i = #result.previous, 1, -1 do
+    if not saved[result.previous[i]] then table.remove(result.previous, i) end
+  end
+  draw()
+end
+
+--- Redraws after the Display setting or the meter type changed.
 function ns.MeterRefresh()
   if window then draw() end
 end
@@ -504,19 +718,23 @@ end
 --- Forgets the fight and result on show, and closes the meter until the next fight or /pr show.
 function ns.MeterClear()
   stopTicker()
-  stopLinger()
+  stopFade()
   fight, result = nil, nil
   if window then window:Hide() end
 end
 
---- Shows or hides the meter. A hidden meter stays hidden through later fights and sessions.
+--- Shows or hides the meter. A hidden meter stays hidden through later fights and sessions. Showing it
+--- while the visibility setting would hide it keeps it open until /pr hide or a reload.
 ---@param shown boolean
 function ns.SetMeterShown(shown)
   ProgressReflectionSettings.meterHidden = not shown or nil
+  pinned = nil
+  stopFade()
   if not shown then
     if window then window:Hide() end
     return
   end
+  pinned = not ProgressReflectionSettings.disabled and not wanted() or nil
   if not window then build() end
   applyStyle()
   window:Show()
@@ -525,6 +743,7 @@ end
 
 --- Shows or hides the meter as the settings ask.
 function ns.MeterUpdateVisibility()
+  stopFade()
   local show = wanted()
   if not window then
     if not show then return end
@@ -536,7 +755,17 @@ function ns.MeterUpdateVisibility()
     applyStyle()
     window:Show()
     draw()
+    -- The result may have arrived while the meter was hidden for combat.
+    scrollToResult()
+  else
+    draw()
   end
+end
+
+--- The visibility setting was changed, which ends the hold of an earlier /pr show.
+function ns.MeterVisibilityChanged()
+  pinned = nil
+  ns.MeterUpdateVisibility()
 end
 
 local frame = CreateFrame("Frame")
@@ -549,12 +778,9 @@ frame:SetScript("OnEvent", function(_, event)
   else
     inCombat = event == "PLAYER_REGEN_DISABLED"
   end
-  stopLinger()
-  if event == "PLAYER_REGEN_ENABLED" then
-    -- Long enough to see where the fight ranks.
-    if ProgressReflectionSettings.meterVisibility == "combat" then
-      linger = C_Timer.NewTimer(LINGER, ns.MeterUpdateVisibility)
-    end
+  if event == "PLAYER_REGEN_ENABLED" and ProgressReflectionSettings.meterVisibility == "combat" then
+    -- Long enough to see where the fight ranks, and for as long as it is being looked at.
+    if not pinned and window and window:IsShown() then fadeLeft = FADE end
   else
     ns.MeterUpdateVisibility()
   end

@@ -58,13 +58,18 @@ function ns.AddFight(key, record)
   return previous
 end
 
+--- 1 where more is better, -1 for damage taken.
+---@param type ProgressReflection.TypeKey
+---@return 1|-1
+function ns.Sign(type) return type == "taken" and -1 or 1 end
+
 --- The kill with the best per second value of one type. For damage taken, the less the better.
 ---@param fights ProgressReflection.Record[]
 ---@param type ProgressReflection.TypeKey
 ---@param first integer where to start: 2 leaves the latest out
 ---@return ProgressReflection.Record?
 function ns.BestFight(fights, type, first)
-  local sign = type == "taken" and -1 or 1
+  local sign = ns.Sign(type)
   local best, bestValue
   for i = first, #fights do
     local value = sign * fights[i][type] / fights[i].duration

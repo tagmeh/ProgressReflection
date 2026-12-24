@@ -16,6 +16,7 @@ local COLUMNS = {
 
 local panel, bossList, killList, deleteKill, deleteBoss, compare
 local selectedKey, selectedKill, selectedName
+local bestKills = {} -- the shown boss's best kill of each type, marked in its column
 -- How the two lists are sorted, or nil for their own order: most recent first.
 local bossSort, killSort
 ---@type table
@@ -103,6 +104,10 @@ local function refresh()
     stillThere = stillThere or record == selectedKill
   end
   if not stillThere then selectedKill = nil end
+  -- With a single kill there is nothing to be the best of.
+  for _, kind in ipairs(ns.TYPES) do
+    bestKills[kind.key] = #kills > 1 and ns.BestFight(kills, kind.key, 1) or nil
+  end
 
   -- Sorted only now, so the boss picked by default stays the most recent one.
   ns.SortBy(bosses, bossSort, function(boss) return boss.name end)
@@ -162,6 +167,15 @@ local function initKill(row, record)
   row.record = record
   for i, column in ipairs(COLUMNS) do
     row.cells[i]:SetText(cell(record, column))
+    if column.type then
+      -- A zero is no achievement, except as damage taken.
+      local best = bestKills[column.type] == record and (record[column.type] > 0 or column.type == "taken")
+      if best then
+        row.cells[i]:SetTextColor(0.1, 1, 0.1)
+      else
+        row.cells[i]:SetTextColor(1, 1, 1)
+      end
+    end
   end
   setSelected(row, record == selectedKill)
 end
@@ -200,6 +214,7 @@ local function confirm(text, action)
   ns.Confirm(text, function()
     action()
     ns.KillsChanged()
+    ns.MeterKillsChanged()
   end)
 end
 
@@ -240,6 +255,10 @@ local function build()
     end)
     killHeadings[i]:SetPoint("BOTTOMLEFT", killList, "TOPLEFT", column.x, 4)
   end
+
+  local legend = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  legend:SetPoint("BOTTOMLEFT", 158, 10)
+  legend:SetText(ns.T("best_legend"))
 
   panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
   panel.empty:SetPoint("CENTER", inset)

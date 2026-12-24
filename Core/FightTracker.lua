@@ -70,7 +70,7 @@ end
 local function discard()
   fight = nil
   ns.CurveStop()
-  ns.MeterStop()
+  ns.MeterDiscard(ns.T("unsaved_died"))
 end
 ns.DiscardFight = discard
 
@@ -112,7 +112,10 @@ local function save()
   local duration, startTime, hits = fight.duration, fight.startTime, fight.hits
   fight = nil
   ---@cast hits -nil
-  if duration <= 0 or (amounts.done == 0 and amounts.taken == 0) then return end
+  if duration <= 0 or (amounts.done == 0 and amounts.taken == 0) then
+    ns.MeterDiscard(ns.T("unsaved_empty"))
+    return
+  end
 
   local record = {
     name = name,
@@ -131,12 +134,18 @@ local function save()
   end
 
   local settings = ProgressReflectionSettings
-  if not settings[RECORD[kind]] or duration < settings.minSeconds then
-    ns.MeterResult(name, record, ns.PastFights(key) or {})
+  local unsaved
+  if not settings[RECORD[kind]] then
+    unsaved = ns.T("unsaved_" .. kind)
+  elseif duration < settings.minSeconds then
+    unsaved = ns.T("unsaved_short", settings.minSeconds)
+  end
+  if unsaved then
+    ns.MeterResult(key, name, record, ns.PastFights(key) or {}, unsaved)
     return
   end
   local previous = ns.AddFight(key, record)
-  ns.MeterResult(name, record, previous)
+  ns.MeterResult(key, name, record, previous)
   ns.KillsChanged()
   if settings.debug then
     print(ns.T("kill_saved", name, duration, amounts.done / duration, amounts.taken / duration))

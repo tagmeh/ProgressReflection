@@ -74,7 +74,7 @@
 ---@field keepBest boolean? Keep the best kill of each type beyond that number.
 ---@field minSeconds integer? Shorter fights are not saved.
 ---@field debug boolean? Chat messages and the probe.
----@field meterVisibility "always"|"combat"|"instance"?
+---@field meterVisibility "always"|"combat"|"nocombat"|"instance"?
 ---@class ProgressReflection
 local ns = select(2, ...)
 
@@ -103,6 +103,14 @@ ns.TYPES = {
     action = "HEAL",
   },
 }
+
+--- Picks the type for the meter and the comparison window alike.
+---@param key ProgressReflection.TypeKey
+function ns.SetMeterType(key)
+  ProgressReflectionSettings.meterType = key
+  ns.MeterRefresh()
+  ns.CompareRefresh()
+end
 
 --- The meter type picked in the meter window.
 ---@return ProgressReflection.Type

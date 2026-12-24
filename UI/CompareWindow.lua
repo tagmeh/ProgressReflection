@@ -79,9 +79,11 @@ local function refresh()
     kills[#kills + 1] = fights[i]
     if fights[i] == selectedPast then past = selectedPast end
   end
-  past = past or (current and ns.BestFight(fights, kind.key, 2))
+  local best = current and ns.BestFight(fights, kind.key, 2)
+  past = past or best
   for i, record in ipairs(kills) do
-    kills[i] = { record = record, chosen = record == past, type = kind.key }
+    local name = ns.KillName(record, record == best, i == 1)
+    kills[i] = { record = record, name = name, chosen = record == past, type = kind.key }
   end
 
   typeName:SetText(kind.label)
@@ -117,7 +119,7 @@ end
 
 --- Fills a row of the earlier kills.
 ---@param row ProgressReflection.Widget
----@param kill table record, chosen and type
+---@param kill table record, name, chosen and type
 local function initKill(row, kill)
   if not row.name then
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
@@ -132,7 +134,7 @@ local function initKill(row, kill)
   end
   local record = kill.record
   row.record = record
-  row.name:SetText(ns.T("kill_row", record.date:sub(6, 16), record.duration))
+  row.name:SetText(kill.name)
   row.value:SetText(
     ("%s (%s)"):format(ns.FormatAmount(record[kill.type]), ns.FormatAmount(perSecond(record, kill.type)))
   )
@@ -218,13 +220,9 @@ local function build()
   local dropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1ArrowDropdownTemplate")
   dropdown:SetPoint("TOPLEFT", 62, -30)
   local function isSelected(key) return ns.SelectedType().key == key end
-  local function choose(key)
-    ProgressReflectionSettings.meterType = key
-    refresh()
-  end
   dropdown:SetupMenu(function(_, root)
     for _, kind in ipairs(ns.TYPES) do
-      root:CreateRadio(kind.label, isSelected, choose, kind.key)
+      root:CreateRadio(kind.label, isSelected, ns.SetMeterType, kind.key)
     end
   end)
   typeName = createHeading("GameFontNormalMed1", "LEFT", dropdown, "RIGHT", 2, 0)
@@ -276,6 +274,15 @@ function ns.OpenCompare(key, record)
   selectedKey, selectedPast = key or latestBoss(), record
   panel:Show()
   refresh()
+end
+
+--- Opens the comparison of the last boss fought, or closes it.
+function ns.ToggleCompare()
+  if panel and panel:IsShown() then
+    panel:Hide()
+  else
+    ns.OpenCompare()
+  end
 end
 
 --- Redraws the comparison if it is open.

@@ -63,7 +63,7 @@ end
 ---@return table
 local function visibilities()
   local container = Settings.CreateControlTextContainer()
-  for _, visibility in ipairs({ "always", "combat", "instance" }) do
+  for _, visibility in ipairs({ "always", "combat", "nocombat", "instance" }) do
     container:Add(visibility, ns.T("visibility_" .. visibility))
   end
   return container:GetData()
@@ -100,7 +100,7 @@ function ns.InitSettings(onMinimapChanged)
   Settings.SetOnValueChangedCallback("PROGRESSREFLECTION_METERMODE", function() ns.MeterRefresh() end)
   local visibility = register("meterVisibility", Settings.VarType.String, "visibility", "always")
   Settings.CreateDropdown(category, visibility, visibilities, ns.T("visibility_tooltip"))
-  Settings.SetOnValueChangedCallback("PROGRESSREFLECTION_METERVISIBILITY", function() ns.MeterUpdateVisibility() end)
+  Settings.SetOnValueChangedCallback("PROGRESSREFLECTION_METERVISIBILITY", function() ns.MeterVisibilityChanged() end)
 
   addHeader(layout, "record")
   addCheckbox("recordBosses", "record_bosses", true)

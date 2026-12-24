@@ -3,15 +3,17 @@
 ### Added
 
 - The addon answers `/personalreflection` or `/pr` (`/pr help` lists the commands).
-- A minimap button that opens the settings.
+- A minimap button: click for your saved kills, right-click for the settings.
 - A settings page under Options > AddOns with "Display minimap button".
 - Saves your last kills of each boss: fight time, damage done, damage taken and healing done. You choose how many (1 to 40, four by default) and whether bosses, trash and trivial enemies are saved.
 - A "Display" setting for the meter: current fight only, or with the previous, the best or all past kills. The list scrolls.
-- A "Visibility" setting for the meter: always, in combat only, or in dungeons and raids only.
+- A "Visibility" setting for the meter: always, in combat only, out of combat only, or in dungeons and raids only.
 - Settings to always keep your best kill, to ignore short fights, and to enable debugging (chat messages and diagnostic data).
 - A meter that races your current fight against those kills, one type at a time (`/pr show`, `/pr hide`). It can be moved, resized, minimized and locked. Deleting the window asks first, and a hidden meter stays hidden until you show it.
 - A saved boss kills window (`/pr kills` or `/pr list`) where you can delete a kill or every kill of a boss, after confirming.
-- Damage per ability when you click a meter row.
+- Damage per ability when you click a meter row, and a comparison with that kill when you right-click it.
+- A menu on the enemy's name in the meter to look at any of your 20 most recent enemies.
+- Your best kills are marked, and the meter says why a fight was not saved.
 - A comparison of two kills ability by ability (`/pr compare`), with a dropdown to pick the boss. It starts with your latest kill against your best earlier one.
 - Sortable column headings in the saved kills and comparison windows.
 - Fight tracking can be turned off and on (`/pr disable`, `/pr enable`).

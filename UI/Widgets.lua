@@ -15,6 +15,20 @@ function ns.FormatAmount(value)
   return AbbreviateLargeNumbers(value)
 end
 
+--- The label of a past kill, marked when it is the best or the latest of the earlier ones.
+---@param record ProgressReflection.Record
+---@param best boolean?
+---@param last boolean?
+---@param brief boolean? leave the fight's length out of a marked label, for the narrow meter
+---@return string
+function ns.KillName(record, best, last, brief)
+  local date = record.date:sub(6, 16)
+  local name = ns.T("kill_row", date, record.duration)
+  local tag = best and "tag_best" or last and "tag_last"
+  if not tag then return name end
+  return ns.T(tag, brief and date or name)
+end
+
 --- Adds the icon, bar and texts of a damage meter entry to a frame.
 ---@param row ProgressReflection.Widget Frame or Button
 ---@return ProgressReflection.Widget row

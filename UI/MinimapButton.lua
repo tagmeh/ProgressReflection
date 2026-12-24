@@ -61,9 +61,9 @@ local function build()
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:SetScript("OnClick", function(_, mouseButton)
     if mouseButton == "RightButton" then
-      ns.ToggleKills()
-    else
       ns.OpenSettings()
+    else
+      ns.ToggleKills()
     end
   end)
   button:SetScript("OnEnter", function(self)
@@ -71,7 +71,6 @@ local function build()
     GameTooltip:SetText(ns.T("title"), 1, 1, 1)
     GameTooltip:AddLine(ns.T("minimap_click"))
     GameTooltip:AddLine(ns.T("minimap_right_click"))
-    GameTooltip:AddLine(ns.T("minimap_drag"))
     GameTooltip:Show()
   end)
   button:SetScript("OnLeave", GameTooltip_Hide)

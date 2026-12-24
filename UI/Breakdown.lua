@@ -94,6 +94,15 @@ local function build(parent)
   window:Hide()
 end
 
+--- Whether the mouse is on the open breakdown, which keeps the meter from fading.
+---@return boolean
+function ns.AbilitiesInUse() return window ~= nil and window:IsShown() and window:IsMouseOver() end
+
+--- Closes the breakdown, so it does not come back with a meter that faded away.
+function ns.AbilitiesClose()
+  if window then window:Hide() end
+end
+
 --- Opens the breakdown of a meter row, or closes it on a second click.
 ---@param meterWindow ProgressReflection.Widget
 ---@param parent ProgressReflection.Widget the part of the meter that minimizing hides

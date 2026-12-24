@@ -27,7 +27,7 @@ local COMMANDS = {
   settings = function() ns.OpenSettings() end,
   kills = function() ns.ToggleKills() end,
   list = function() ns.ToggleKills() end,
-  compare = function() ns.OpenCompare() end,
+  compare = function() ns.ToggleCompare() end,
   probe = function() ns.Probe() end,
   help = function() print(ns.T("help", C_AddOns.GetAddOnMetadata(addonName, "Version"))) end,
 }
