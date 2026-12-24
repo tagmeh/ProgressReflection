@@ -1,0 +1,86 @@
+name: Bug report
+description: Something is broken, shows wrong numbers or throws a Lua error.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you start, type `/console scriptErrors 1` in the game so Lua errors are shown, then try to make the bug happen again.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected to see instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Type /pr show
+        2. Fight a boss
+        3. Click the Current row
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Lua error
+      description: Paste the whole error text, if there was one.
+      render: text
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in the addon?
+      options:
+        - Meter
+        - Ability breakdown
+        - Saved boss kills window
+        - Comparison window
+        - Saving a fight
+        - Commands (/pr)
+        - Settings or minimap button
+        - Somewhere else
+    validations:
+      required: true
+  - type: dropdown
+    id: content
+    attributes:
+      label: What were you fighting?
+      options:
+        - Open world enemy
+        - Dungeon boss
+        - Raid boss
+        - Not in a fight
+    validations:
+      required: true
+  - type: input
+    id: addon-version
+    attributes:
+      label: Addon version
+      description: Shown in chat when you log in.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version and language
+      description: "`/dump GetBuildInfo()` and `/dump GetLocale()` show them."
+      placeholder: 1.60.1 (71619), enUS
+    validations:
+      required: true
+  - type: textarea
+    id: other-addons
+    attributes:
+      label: Other addons
+      description: Which other addons were on? Does the bug still happen with only Progress Reflection enabled?
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots and saved data
+      description: |
+        Screenshots help a lot. For wrong saved kills, attach `WTF/Account/<account>/<realm>/<character>/SavedVariables/ProgressReflection.lua` (zip it, GitHub does not accept `.lua` files).
+        Screenshots and saved data can show your character name and the names of others, so check them before you attach them.

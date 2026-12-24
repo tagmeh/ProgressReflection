@@ -1,0 +1,17 @@
+name: Question or other issue
+description: Anything that is neither a bug nor a feature request.
+labels: ["question"]
+body:
+  - type: textarea
+    id: details
+    attributes:
+      label: What would you like to ask or tell us?
+      description: The "How to use the addon" and "Questions" sections of the README may already answer it.
+    validations:
+      required: true
+  - type: input
+    id: addon-version
+    attributes:
+      label: Addon version
+      description: Shown in chat when you log in.
+      placeholder: "0.1.0"
