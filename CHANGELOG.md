@@ -2,7 +2,7 @@
 
 ### Added
 
-- The addon answers `/personalreflection` or `/pr` (`/pr help` lists the commands).
+- Aliases `/personalreflection` or `/pr` (`/pr help` lists the commands).
 - A minimap button: click for your saved kills, right-click for the settings.
 - A settings page under Options > AddOns with "Display minimap button".
 - Saves your last kills of each boss: fight time, damage done, damage taken and healing done. You choose how many (1 to 40, four by default) and whether bosses, trash and trivial enemies are saved.
