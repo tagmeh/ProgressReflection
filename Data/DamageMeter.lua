@@ -20,6 +20,15 @@ function ns.SessionName(sessionID)
   end
 end
 
+--- How long the meter has a session as lasting, which it divides by for its per second values.
+---@param sessionID integer
+---@return number?
+function ns.SessionDuration(sessionID)
+  for _, session in ipairs(C_DamageMeter.GetAvailableCombatSessions()) do
+    if session.sessionID == sessionID then return session.durationSeconds end
+  end
+end
+
 --- One meter type of a session, and the player's own row in it.
 ---@param sessionID integer
 ---@param meterType integer

@@ -30,7 +30,7 @@ local function perSecond(record, type) return record[type] / record.duration end
 ---@return string
 local function heading(text, record, type)
   if not record then return ns.T("no_kill") end
-  return ns.T("compare_heading", text, ns.FormatAmount(record[type]), ns.FormatAmount(perSecond(record, type)))
+  return ns.T("compare_heading", text, ns.FormatAmount(record[type]), ns.FormatPerSecond(perSecond(record, type)))
 end
 
 --- One line per ability either fight used, the larger first.
@@ -136,7 +136,7 @@ local function initKill(row, kill)
   row.record = record
   row.name:SetText(kill.name)
   row.value:SetText(
-    ("%s (%s)"):format(ns.FormatAmount(record[kill.type]), ns.FormatAmount(perSecond(record, kill.type)))
+    ("%s (%s)"):format(ns.FormatAmount(record[kill.type]), ns.FormatPerSecond(perSecond(record, kill.type)))
   )
   if kill.chosen then
     row:LockHighlight()

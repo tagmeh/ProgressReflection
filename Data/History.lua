@@ -79,9 +79,8 @@ function ns.AddFight(key, record)
   local settings = ProgressReflectionSettings
   local fights = ProgressReflectionDB.fights or {}
   ProgressReflectionDB.fights = fights
-  local previous = fights[key] or {}
   local all = { record }
-  for i, older in ipairs(previous) do
+  for i, older in ipairs(fights[key] or {}) do
     all[i + 1] = older
   end
   local best = {}

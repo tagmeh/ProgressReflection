@@ -7,13 +7,19 @@ local ns = select(2, ...)
 -- Geometry from Blizzard_DamageMeter's entry template.
 local ICON_SIZE = 24
 
---- A number as the damage meter writes it. Secrets are passed through unrounded.
+--- An amount as a whole number, abbreviated. Secrets are passed through unrounded.
 ---@param value number
 ---@return string
 function ns.FormatAmount(value)
   if not issecretvalue(value) then value = math.floor(value + 0.5) end
   return AbbreviateLargeNumbers(value)
 end
+
+--- A per second value exactly as the game's damage meter writes it, which keeps the decimal: the game gets
+--- it unrounded.
+---@param value number
+---@return string
+function ns.FormatPerSecond(value) return AbbreviateLargeNumbers(value) end
 
 --- The label of a past kill, marked when it is the best or the latest of the earlier ones.
 ---@param record ProgressReflection.Record
@@ -116,13 +122,13 @@ function ns.ShowAbility(row, ability, max)
   if ability.live then
     -- A secret name cannot be looked at, only handed to the text.
     row.name:SetText(C_Spell.GetSpellName(ability.id))
-    row.value:SetFormattedText("%s (%s)", ns.FormatAmount(ability.total), ns.FormatAmount(ability.perSecond))
+    row.value:SetFormattedText("%s (%s)", ns.FormatAmount(ability.total), ns.FormatPerSecond(ability.perSecond))
   else
     row.name:SetText(ability.casts and ability.name .. " x" .. ability.casts or ability.name)
     row.value:SetFormattedText(
       "%s (%s) %d%%",
       ns.FormatAmount(ability.total),
-      ns.FormatAmount(ability.perSecond),
+      ns.FormatPerSecond(ability.perSecond),
       math.floor(ability.share + 0.5)
     )
   end

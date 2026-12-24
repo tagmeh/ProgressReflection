@@ -1,3 +1,15 @@
+## 0.1.1
+
+### Changed
+
+- Hiding the meter now lasts until you reload or log in again, per the "Visbility" setting.
+- The "Show meter" checkbox is gone. Use `/pr hide` and `/pr show`; The "Visbility" setting now controls when the meter is shown.
+- Per-second values are written as decimal, instead of as whole numbers.
+
+### Fixed
+
+- Damage, damage taken and healing per second of new fights use the game's fight length, so they agree with its damage meter.
+
 ## 0.1.0
 
 ### Added

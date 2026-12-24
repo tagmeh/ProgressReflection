@@ -48,8 +48,10 @@ Tested 2026-12-23 in one open-world mob fight (Combat restriction only, no boss 
   Edit Mode settings (GetBarHeight, GetBarSpacing, GetTextScale, GetBackgroundAlpha, GetWindowAlpha).
 - A secret cannot be compared, so the current fight cannot be sorted among the ghosts until combat ends.
 - One meter session does not equal one fight: a pull within seconds of the last carries on in the same
-  session, and its duration can grow about 3 s after combat ends. `Core/FightTracker.lua` therefore times fights
-  with GetTime() and subtracts what the session already held when the fight began.
+  session, and its duration can grow about 3 s after combat ends (seen on open-world fights, not on raid
+  bosses). The meter window keeps showing the value from the moment combat ended, so `Core/FightTracker.lua`
+  takes durationSeconds (less what the session held when the fight began) as soon as the numbers are readable,
+  never later: reading it 4 s on gave 1 s more than the window showed.
 
 Still from API docs and community reports, not tested:
 - No combat log: registering COMBAT_LOG_EVENT_UNFILTERED is blocked for addons.

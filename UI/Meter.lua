@@ -24,6 +24,7 @@ local box, view, ticker
 local inCombat
 local fadeLeft -- seconds of fading left, or nil while not fading
 local pinned -- /pr show asked for the meter although the visibility setting would hide it
+local hidden -- /pr hide or the meter's menu closed it, until shown again or a reload
 
 ---@class ProgressReflection.Result A finished fight, or an enemy picked from the header's menu.
 ---@field key string? nil when the enemy's name never became readable
@@ -229,7 +230,7 @@ local function drawLive()
   -- be corrected.
   if not base or base == 0 then
     you.total = ns.FormatAmount(source and source.totalAmount or 0)
-    you.perSecond = ns.FormatAmount(source and source.amountPerSecond or 0)
+    you.perSecond = ns.FormatPerSecond(source and source.amountPerSecond or 0)
   end
 
   for i = 1, count do
@@ -238,7 +239,7 @@ local function drawLive()
     entry.key = key
     entry.max, entry.value = scale or 1, amount
     local seconds = math.max(1, math.min(elapsed, record.duration))
-    entry.total, entry.perSecond = ns.FormatAmount(amount), ns.FormatAmount(amount / seconds)
+    entry.total, entry.perSecond = ns.FormatAmount(amount), ns.FormatPerSecond(amount / seconds)
   end
   if count == 0 and ProgressReflectionSettings.meterMode ~= "current" then addNote(ns.T("no_kill")) end
 end
@@ -265,7 +266,7 @@ local function drawResult()
     entry.order = record[kind.key] / record.duration
     entry.value = entry.order
     scale = math.max(scale, entry.order)
-    entry.total, entry.perSecond = ns.FormatAmount(record[kind.key]), ns.FormatAmount(entry.order)
+    entry.total, entry.perSecond = ns.FormatAmount(record[kind.key]), ns.FormatPerSecond(entry.order)
   end
 
   if shown.record then
@@ -619,7 +620,7 @@ end
 ---@return boolean
 local function wanted()
   local settings = ProgressReflectionSettings
-  if settings.meterHidden or settings.disabled then return false end
+  if hidden or settings.disabled then return false end
   return pinned or inView()
 end
 
@@ -719,7 +720,7 @@ end
 
 --- Shows or hides the meter. Showing it while the Visibility setting would hide it overrides that setting,
 --- without changing it, until hidden again or a reload; hiding then only ends the override. Otherwise a
---- hidden meter stays hidden through later fights and sessions.
+--- hidden meter stays hidden through later fights, until a reload or login.
 ---@param shown boolean
 function ns.SetMeterShown(shown)
   local override = pinned
@@ -729,12 +730,12 @@ function ns.SetMeterShown(shown)
     if override and not inView() then
       print(ns.T("override_ended"))
     else
-      ProgressReflectionSettings.meterHidden = true
+      hidden = true
     end
     if window then window:Hide() end
     return
   end
-  ProgressReflectionSettings.meterHidden = nil
+  hidden = nil
   pinned = not ProgressReflectionSettings.disabled and (override or not inView()) or nil
   if not window then build() end
   applyStyle()
@@ -772,17 +773,9 @@ function ns.HideMeterFromMenu()
   end
 end
 
---- The Show meter checkbox. Unlike /pr show, it leaves the Visibility setting in charge.
----@param hidden boolean
-function ns.SetMeterHidden(hidden)
-  ProgressReflectionSettings.meterHidden = hidden or nil
-  pinned = nil
-  ns.MeterUpdateVisibility()
-end
-
---- The visibility setting was changed, which ends the override of an earlier /pr show.
+--- The visibility setting was changed: it takes over again from an earlier /pr show or /pr hide.
 function ns.MeterVisibilityChanged()
-  pinned = nil
+  pinned, hidden = nil, nil
   ns.MeterUpdateVisibility()
 end
 

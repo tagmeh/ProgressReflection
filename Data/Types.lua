@@ -58,7 +58,6 @@
 
 ---@class ProgressReflection.Settings SavedVariables.
 ---@field disabled boolean? True while fight tracking is off.
----@field meterHidden boolean?
 ---@field meterLocked boolean?
 ---@field meterMinimized boolean?
 ---@field meterType ProgressReflection.TypeKey?

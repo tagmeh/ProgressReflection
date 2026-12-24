@@ -2,7 +2,7 @@ Progress Reflection compares your boss fights in World of Warcraft Forever with 
 
 ## What it does
 
-In development. Version 0.1.0 is a personal damage meter: it shows only your own numbers, never your group's.
+In development. Version 0.1.1 is a personal damage meter: it shows only your own numbers, never your group's.
 
 - Saves your damage done, damage taken and healing done for your last kills of each boss (four unless you change it). It can also save trash and trivial enemies, under the enemy's name.
 - Shows your current fight, raced against the "ghosts" of past kills, then where it ranks among them.
@@ -13,13 +13,13 @@ In development. Version 0.1.0 is a personal damage meter: it shows only your own
 
 Type `/pr help` (or `/personalreflection help`) for the commands and the addon's version:
 
-- `/pr show`, `/pr hide`: show or hide the meter. A hidden meter stays hidden until you show it. If your **Visibility** setting would hide it right now, `/pr show` overrides it without changing it, until `/pr hide`, a change of that setting or a reload. That `/pr hide` only ends the override: the meter goes back to following the setting.
+- `/pr show`, `/pr hide`: show or hide the meter. A hidden meter comes back with `/pr show`, or at your next reload or login. If your **Visibility** setting would hide it right now, `/pr show` overrides it without changing it, until `/pr hide`, a change of that setting or a reload. That `/pr hide` only ends the override: the meter goes back to following the setting.
 - `/pr enable`, `/pr disable`: turn fight tracking on or off. While off, no fight is measured or saved and the meter is closed. Saved kills stay.
 - `/pr settings`: open the settings.
 - `/pr kills` or `/pr list`: your saved kills.
 - `/pr compare`: open or close the comparison window.
 
-The meter is on screen from login (see **Visibility** below). Pick damage done, damage taken or healing done from the arrow at the top left. Drag it to move it, and drag its bottom right corner to resize it. The button at the top right minimizes it; the gear next to it opens your saved kills and the settings, locks the window or hides the meter (after asking; `/pr show` or **Show meter** in the settings brings it back). Row size, spacing and transparency follow your Edit Mode settings for the game's damage meter.
+The meter is on screen from login (see **Visibility** below). Pick damage done, damage taken or healing done from the arrow at the top left. Drag it to move it, and drag its bottom right corner to resize it. The button at the top right minimizes it; the gear next to it opens your saved kills and the settings, locks the window or hides the meter (after asking; `/pr show` or a reload brings it back). Row size, spacing and transparency follow your Edit Mode settings for the game's damage meter.
 
 Click a row in the meter to see its damage per ability, with how often you cast each one. Right-click a row to compare your latest kill of that enemy with it. During a fight, clicking **Current** shows the live list from the game's damage meter.
 
@@ -34,16 +34,16 @@ To see your saved kills, type `/pr kills`, use the gear, or click the minimap bu
 - Each ghost climbs in the same bursts and pauses as the fight it came from. A full bar is the highest total of those kills.
 - During a fight the **Current** row stays on top and the ghosts below it are sorted by their total at that moment. The game hides your live numbers from addons, so the current fight cannot be sorted among them until it ends.
 - After a kill all rows are sorted by their per-second value. For damage taken, the least comes first.
+- Per-second values match the game's damage meter.
 - If you pull again within seconds, your live number stays blank until the fight ends.
 
 ## Settings
 
 Open them with `/pr settings`, the gear, or a right-click on the minimap button.
 
-- **Show meter** (on by default): untick to hide the meter.
 - **Display:** what the meter shows: the current fight only, with the previous kill, with your best kill, or with all kills (up to 40; scroll the list with the mouse wheel). The best kill is the highest per second, or the lowest for damage taken.
 - **Record:** which fights are saved. **Bosses** (on by default) are dungeon and raid encounters and world bosses. **Trash** (off) is any other enemy. **Trivial** (off) is enemies too low in level to give experience. A pull counts as trash if you targeted any enemy in it that is not trivial. Fights that are not saved still show up everywhere like the others, until you log out or reload.
-- **Visibility:** when the meter is on screen: always (the default), in combat only (after a fight it fades out over 6 seconds; with the mouse on it, its menus or the ability list it stays, and the fade starts again when the mouse leaves), out of combat only (it closes when a fight starts and comes back with the result when you leave combat), or in dungeons and raids only. `/pr show` overrides this setting until `/pr hide`.
+- **Visibility:** when the meter is on screen: always (the default), in combat only (after a fight it fades out over 6 seconds; with the mouse on it, its menus or the ability list it stays, and the fade starts again when the mouse leaves), out of combat only (it closes when a fight starts and comes back with the result when you leave combat), or in dungeons and raids only. `/pr show` overrides this setting until `/pr hide`. Changing it also brings back a meter you hid.
 - **Ignore fights shorter than (seconds):** shorter fights are shown but not saved. 0, the default, saves fights of any length.
 - **Kills kept per boss or mob:** 1 to 40, four by default. If you lower it, a boss keeps its older kills until you next save a kill of it.
 - **Always keep the best kill** (on by default): keeps your best damage done, damage taken and healing done kills even when they are older than the kills kept, so a boss can have up to three more.

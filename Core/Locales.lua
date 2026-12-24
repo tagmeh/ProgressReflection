@@ -9,7 +9,7 @@ local S = {
     help = table.concat({
       "|cff33ff99Progress Reflection|r %s commands (/personalreflection or /pr):",
       -- The game reads a single | as the start of a chat code, so a shown one is doubled.
-      "  /pr [show||hide] - show or hide the meter",
+      "  /pr [show||hide] - show the meter, or hide it until you reload",
       "  /pr [enable||disable] - turn fight tracking on or off",
       "  /pr [kills||list] - saved boss kills",
       "  /pr compare - open or close the kill comparison",
@@ -19,10 +19,8 @@ local S = {
     tracking_enabled = "|cff33ff99Progress Reflection|r: fight tracking is on.",
     tracking_disabled = "|cff33ff99Progress Reflection|r: fight tracking is off. Type /pr enable to turn it on.",
     hide_meter = "Hide meter",
-    confirm_hide_meter = "Hide the meter? /pr show or Show meter in the settings brings it back.",
+    confirm_hide_meter = "Hide the meter until you reload? /pr show brings it back sooner.",
     override_ended = "|cff33ff99Progress Reflection|r: the meter follows your Visibility setting again.",
-    show_meter = "Show meter",
-    show_meter_tooltip = "Untick to hide the meter. /pr hide and Hide meter in its menu do the same.",
     title = "Progress Reflection",
     current = "Current",
     latest = "Latest",

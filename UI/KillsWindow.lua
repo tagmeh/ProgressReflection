@@ -46,10 +46,7 @@ end
 ---@return string
 local function amount(record, key)
   local total = record[key]
-  return ("%s (%s)"):format(
-    AbbreviateLargeNumbers(total),
-    AbbreviateLargeNumbers(math.floor(total / record.duration + 0.5))
-  )
+  return ("%s (%s)"):format(AbbreviateLargeNumbers(total), ns.FormatPerSecond(total / record.duration))
 end
 
 --- The text of one column of a kill.

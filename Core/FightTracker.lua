@@ -22,6 +22,7 @@ local PROMOTE = 3 -- seconds after a pull in which an encounter takes the fight 
 ---@field baseID integer? A session already running at the pull.
 ---@field base table<ProgressReflection.TypeKey, number>? Its totals then.
 ---@field baseSpells table<ProgressReflection.TypeKey, ProgressReflection.Spell[]>?
+---@field baseDuration number? Its length then.
 ---@field hits table? From CurveStop.
 ---@field kind ProgressReflection.Kind? From the enemies targeted; encounters need none.
 
@@ -59,6 +60,7 @@ local function start(info)
     info.baseID = session.sessionID
     info.base = ns.SessionTotals(session.sessionID)
     info.baseSpells = ns.SessionSpells(session.sessionID)
+    info.baseDuration = session.durationSeconds
   end
   ns.CurveStart()
   fight = info
@@ -110,6 +112,8 @@ local function save()
   local key = fight.key or ("mob:" .. name)
   local kind = fight.key and "boss" or fight.kind or "trash"
   local duration, startTime, hits = fight.duration, fight.startTime, fight.hits
+  local sessionID = fight.sessionID --[[@as integer]]
+  local baseDuration = fight.baseID == sessionID and fight.baseDuration or 0
   fight = nil
   ---@cast hits -nil
   if duration <= 0 or (amounts.done == 0 and amounts.taken == 0) then
@@ -117,9 +121,12 @@ local function save()
     return
   end
 
+  -- The meter's length as the numbers become readable is what the game's meter goes on showing, though
+  -- the session itself can tick on. The addon's own timing only stands in if the meter has none.
+  local length = (ns.SessionDuration(sessionID) or 0) - baseDuration
   local record = {
     name = name,
-    duration = duration,
+    duration = length > 0 and length or duration,
     date = date("%Y-%m-%d %H:%M:%S"),
     curve = {},
     spells = spells,
@@ -128,7 +135,7 @@ local function save()
   for _, kind in ipairs(ns.TYPES) do
     local typeHits = hits[kind.key]
     record[kind.key] = amounts[kind.key]
-    record.curve[kind.key] = ns.CurveBuild(typeHits, startTime, duration, amounts[kind.key])
+    record.curve[kind.key] = ns.CurveBuild(typeHits, startTime, record.duration, amounts[kind.key])
     -- Kept so the saved file shows whether the game let us read hit sizes.
     if typeHits.secret then record.secretHits = true end
   end
@@ -144,7 +151,7 @@ local function save()
   ns.MeterResult(key, name, record, previous)
   ns.KillsChanged()
   if saving and settings.debug then
-    print(ns.T("kill_saved", name, duration, amounts.done / duration, amounts.taken / duration))
+    print(ns.T("kill_saved", name, record.duration, record.done / record.duration, record.taken / record.duration))
   end
 end
 
