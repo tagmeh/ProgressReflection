@@ -65,12 +65,13 @@
 ---@field meterSize number[]? width, height
 ---@field minimapAngle number? Degrees.
 ---@field showMinimapButton boolean?
----@field meterMode "current"|"previous"|"best"|"all"? Which past kills the meter shows.
+---@field meterMode "current"|"previous"|"best"|"bestn"|"all"? Which past kills the meter shows.
+---@field shownKills integer? How many, when meterMode is "bestn".
 ---@field recordBosses boolean?
 ---@field recordTrash boolean?
 ---@field recordTrivial boolean?
 ---@field keepKills integer? Kills saved per boss or mob.
----@field keepBest boolean? Keep the best kill of each type beyond that number.
+---@field keepBest boolean? Keep the best kill of each type, or the best n shown, beyond that number.
 ---@field minSeconds integer? Shorter fights are not saved.
 ---@field debug boolean? Chat messages and the probe.
 ---@field meterVisibility "always"|"combat"|"nocombat"|"instance"?

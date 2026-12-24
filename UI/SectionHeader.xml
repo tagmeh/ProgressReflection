@@ -14,4 +14,17 @@
       </Layer>
     </Layers>
   </Frame>
+  <!-- The quiet line under the last setting. The same mixin fills it. -->
+  <Frame name="ProgressReflectionFooterTemplate" mixin="ProgressReflectionSectionHeaderMixin" virtual="true">
+    <Size y="30"/>
+    <Layers>
+      <Layer level="OVERLAY">
+        <FontString parentKey="Title" inherits="GameFontDisableSmall" justifyH="LEFT">
+          <Anchors>
+            <Anchor point="BOTTOMLEFT" x="7" y="4"/>
+          </Anchors>
+        </FontString>
+      </Layer>
+    </Layers>
+  </Frame>
 </Ui>

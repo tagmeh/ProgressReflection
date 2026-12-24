@@ -1,5 +1,4 @@
 -- The /personalreflection and /pr commands.
-local addonName = ...
 ---@class ProgressReflection
 local ns = select(2, ...)
 
@@ -29,7 +28,7 @@ local COMMANDS = {
   list = function() ns.ToggleKills() end,
   compare = function() ns.ToggleCompare() end,
   probe = function() ns.Probe() end,
-  help = function() print(ns.T("help", C_AddOns.GetAddOnMetadata(addonName, "Version"))) end,
+  help = function() print(ns.T("help", ns.Version())) end,
 }
 
 SLASH_PROGRESSREFLECTION1 = "/personalreflection"

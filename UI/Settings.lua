@@ -52,11 +52,12 @@ end
 ---@param default integer
 ---@param min integer
 ---@param max integer
+---@return table initializer
 local function addSlider(key, label, default, min, max)
   local setting = register(key, Settings.VarType.Number, label, default)
   local range = Settings.CreateSliderOptions(min, max, 1)
   range:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right)
-  Settings.CreateSlider(category, setting, range, ns.T(label .. "_tooltip"))
+  return Settings.CreateSlider(category, setting, range, ns.T(label .. "_tooltip"))
 end
 
 --- The choices of the meter's Visibility dropdown.
@@ -73,7 +74,7 @@ end
 ---@return table
 local function meterModes()
   local container = Settings.CreateControlTextContainer()
-  for _, mode in ipairs({ "current", "previous", "best", "all" }) do
+  for _, mode in ipairs({ "current", "previous", "best", "bestn", "all" }) do
     container:Add(mode, ns.T("mode_" .. mode))
   end
   return container:GetData()
@@ -96,8 +97,12 @@ function ns.InitSettings(onMinimapChanged)
 
   addHeader(layout, "meter")
   local mode = register("meterMode", Settings.VarType.String, "display", "all")
-  Settings.CreateDropdown(category, mode, meterModes, ns.T("display_tooltip"))
+  local display = Settings.CreateDropdown(category, mode, meterModes, ns.T("display_tooltip"))
   Settings.SetOnValueChangedCallback("PROGRESSREFLECTION_METERMODE", function() ns.MeterRefresh() end)
+  -- Under Display, and greyed out unless that is set to the best n kills.
+  local shown = addSlider("shownKills", "shown_kills", 4, 1, 10)
+  shown:SetParentInitializer(display, function() return ProgressReflectionSettings.meterMode == "bestn" end)
+  Settings.SetOnValueChangedCallback("PROGRESSREFLECTION_SHOWNKILLS", function() ns.MeterRefresh() end)
   local visibility = register("meterVisibility", Settings.VarType.String, "visibility", "always")
   Settings.CreateDropdown(category, visibility, visibilities, ns.T("visibility_tooltip"))
   Settings.SetOnValueChangedCallback("PROGRESSREFLECTION_METERVISIBILITY", function() ns.MeterVisibilityChanged() end)
@@ -112,6 +117,10 @@ function ns.InitSettings(onMinimapChanged)
   addHeader(layout, "history")
   addSlider("keepKills", "keep_kills", 4, 1, 40)
   addCheckbox("keepBest", "keep_best", true)
+
+  layout:AddInitializer(
+    Settings.CreateElementInitializer("ProgressReflectionFooterTemplate", { name = ns.T("version", ns.Version()) })
+  )
 
   Settings.RegisterAddOnCategory(category)
 end

@@ -2,7 +2,7 @@ Progress Reflection compares your boss fights in World of Warcraft Forever with 
 
 ## What it does
 
-In development. Version 0.1.1 is a personal damage meter: it shows only your own numbers, never your group's.
+In development. Version 0.1.2 is a personal damage meter: it shows only your own numbers, never your group's.
 
 - Saves your damage done, damage taken and healing done for your last kills of each boss (four unless you change it). It can also save trash and trivial enemies, under the enemy's name.
 - Shows your current fight, raced against the "ghosts" of past kills, then where it ranks among them.
@@ -41,12 +41,12 @@ To see your saved kills, type `/pr kills`, use the gear, or click the minimap bu
 
 Open them with `/pr settings`, the gear, or a right-click on the minimap button.
 
-- **Display:** what the meter shows: the current fight only, with the previous kill, with your best kill, or with all kills (up to 40; scroll the list with the mouse wheel). The best kill is the highest per second, or the lowest for damage taken.
+- **Display:** what the meter shows: the current fight only, with the previous kill, with your best kill, with your n best kills (set n with **Kills shown**, 1 to 10, four by default), or with all kills (up to 40; scroll the list with the mouse wheel). The best kill is the highest per second, or the lowest for damage taken.
 - **Record:** which fights are saved. **Bosses** (on by default) are dungeon and raid encounters and world bosses. **Trash** (off) is any other enemy. **Trivial** (off) is enemies too low in level to give experience. A pull counts as trash if you targeted any enemy in it that is not trivial. Fights that are not saved still show up everywhere like the others, until you log out or reload.
 - **Visibility:** when the meter is on screen: always (the default), in combat only (after a fight it fades out over 6 seconds; with the mouse on it, its menus or the ability list it stays, and the fade starts again when the mouse leaves), out of combat only (it closes when a fight starts and comes back with the result when you leave combat), or in dungeons and raids only. `/pr show` overrides this setting until `/pr hide`. Changing it also brings back a meter you hid.
 - **Ignore fights shorter than (seconds):** shorter fights are shown but not saved. 0, the default, saves fights of any length.
 - **Kills kept per boss or mob:** 1 to 40, four by default. If you lower it, a boss keeps its older kills until you next save a kill of it.
-- **Always keep the best kill** (on by default): keeps your best damage done, damage taken and healing done kills even when they are older than the kills kept, so a boss can have up to three more.
+- **Always keep the best kills** (on by default): keeps your best damage done, damage taken and healing done kills even when they are older than the kills kept, so a boss can have up to three more. While **Display** is set to the n best kills, it keeps your best n of each, up to 3 × n more. A kill already dropped does not come back.
 - **Enable debugging** (off by default): shows chat messages at login and when a kill is saved, and records diagnostic data about boss fights in the addon's saved variables.
 - **Display minimap button:** hides or shows the button.
 

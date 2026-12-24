@@ -4,7 +4,11 @@ local addonName = ...
 local ns = select(2, ...)
 
 --- Says in chat that the addon is loaded, when debugging.
-local function printStatus() print(ns.T("status", C_AddOns.GetAddOnMetadata(addonName, "Version"))) end
+local function printStatus() print(ns.T("status", ns.Version())) end
+
+--- The version in the .toc file, the one place it is set.
+---@return string
+function ns.Version() return C_AddOns.GetAddOnMetadata(addonName, "Version") end
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")

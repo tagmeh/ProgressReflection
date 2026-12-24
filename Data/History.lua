@@ -72,7 +72,7 @@ function ns.Bosses()
 end
 
 --- Saves a kill and drops those beyond the chosen number, oldest first. With keepBest, the best kill of
---- each type stays too, however old.
+--- each type stays too, however old; while the meter shows the best n kills, the best n of each type.
 ---@param key string
 ---@param record ProgressReflection.Record
 function ns.AddFight(key, record)
@@ -85,11 +85,12 @@ function ns.AddFight(key, record)
   end
   local best = {}
   if settings.keepBest then
+    local count = settings.meterMode == "bestn" and settings.shownKills or 1
     for _, kind in ipairs(ns.TYPES) do
-      -- On a tie the newest counts, so nothing extra is held for a type that stayed at zero.
-      best[
-        ns.BestFight(all, kind.key, 1) --[[@as ProgressReflection.Record]]
-      ] = true
+      -- On a tie the newest counts, so no more than that is held for a type that stayed at zero.
+      for _, fight in ipairs(ns.BestFights(all, kind.key, count)) do
+        best[fight] = true
+      end
     end
   end
   local kept = {}
@@ -116,6 +117,29 @@ function ns.BestFight(fights, type, first)
     local value = sign * fights[i][type] / fights[i].duration
     if not best or value > bestValue then
       best, bestValue = fights[i], value
+    end
+  end
+  return best
+end
+
+--- Up to count kills with the best per second values of one type, best first and the newest of equals first.
+---@param fights ProgressReflection.Record[] newest first
+---@param type ProgressReflection.TypeKey
+---@param count integer
+---@return ProgressReflection.Record[]
+function ns.BestFights(fights, type, count)
+  local sign = ns.Sign(type)
+  local best, values = {}, {}
+  for _, fight in ipairs(fights) do
+    local value = sign * fight[type] / fight.duration
+    local at = #best + 1
+    while at > 1 and value > values[at - 1] do
+      at = at - 1
+    end
+    if at <= count then
+      table.insert(best, at, fight)
+      table.insert(values, at, value)
+      best[count + 1], values[count + 1] = nil, nil
     end
   end
   return best

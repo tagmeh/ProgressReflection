@@ -169,6 +169,12 @@ local function eachShown(past, type, take)
   if mode == "best" then
     return take(ns.BestFight(past, type, 1) --[[@as ProgressReflection.Record]])
   end
+  if mode == "bestn" then
+    for _, record in ipairs(ns.BestFights(past, type, ProgressReflectionSettings.shownKills)) do
+      take(record)
+    end
+    return
+  end
   for i = 1, math.min(#past, MAX_PAST) do
     take(past[i])
   end
