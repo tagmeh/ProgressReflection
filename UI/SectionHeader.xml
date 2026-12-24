@@ -1,0 +1,17 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- A settings section title with the size, font and place of the game's SettingsListSectionHeaderTemplate,
+       but not built on it: that one shows its own title in a tooltip on hover. This frame has no mouse
+       scripts, so there is nothing to hover. -->
+  <Frame name="ProgressReflectionSectionHeaderTemplate" mixin="ProgressReflectionSectionHeaderMixin" virtual="true">
+    <Size y="45"/>
+    <Layers>
+      <Layer level="OVERLAY">
+        <FontString parentKey="Title" inherits="GameFontHighlightLarge" justifyH="LEFT" justifyV="TOP">
+          <Anchors>
+            <Anchor point="TOPLEFT" x="7" y="-16"/>
+          </Anchors>
+        </FontString>
+      </Layer>
+    </Layers>
+  </Frame>
+</Ui>

@@ -1,4 +1,5 @@
--- Temporary: records what C_DamageMeter returns around boss fights, into ProgressReflectionDB.probe.
+-- Temporary: while debugging is enabled, records what C_DamageMeter returns around boss fights, into
+-- ProgressReflectionDB.probe.
 -- For testing, any other fight is recorded as a stand-in boss ("test fight").
 -- Secret values are never stored, only marked as "<secret type>". Remove once the findings are in.
 ---@class ProgressReflection
@@ -145,7 +146,7 @@ local function startFight(info)
   local seconds = 0
   ticker = C_Timer.NewTicker(1, function()
     seconds = seconds + 1
-    if ProgressReflectionSettings.disabled then
+    if ProgressReflectionSettings.disabled or not ProgressReflectionSettings.debug then
       stopTicker()
     elseif (seconds == 3 or seconds % 10 == 0) and #target.snapshots < MAX_DURING then
       snapshot(target, "during, " .. seconds .. "s")
@@ -160,7 +161,7 @@ frame:RegisterEvent("ENCOUNTER_END")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
 frame:SetScript("OnEvent", function(_, event, ...)
-  if ProgressReflectionSettings.disabled then return end
+  if ProgressReflectionSettings.disabled or not ProgressReflectionSettings.debug then return end
   if event == "ENCOUNTER_START" then
     local encounterID, encounterName, difficultyID, groupSize = ...
     -- Combat can begin just before the encounter does: the real boss replaces that stand-in.

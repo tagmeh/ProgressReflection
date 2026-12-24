@@ -1,8 +1,6 @@
--- The saved kills: the last few successful ones of each boss, newest first, in ProgressReflectionDB.fights.
+-- The saved kills: the last successful ones of each boss or mob, newest first, in ProgressReflectionDB.fights.
 ---@class ProgressReflection
 local ns = select(2, ...)
-
-local KEEP_KILLS = 4
 
 --- The saved kills of a boss, newest first.
 ---@param key string
@@ -29,20 +27,52 @@ function ns.Bosses()
   return bosses
 end
 
---- Saves a kill, dropping the oldest beyond the limit.
+--- Saves a kill and drops those beyond the chosen number, oldest first. With keepBest, the best kill of
+--- each type stays too, however old.
 ---@param key string
 ---@param record ProgressReflection.Record
 ---@return ProgressReflection.Record[] previous the kills saved before this one
 function ns.AddFight(key, record)
+  local settings = ProgressReflectionSettings
   local fights = ProgressReflectionDB.fights or {}
   ProgressReflectionDB.fights = fights
   local previous = fights[key] or {}
-  local kept = { record }
-  for i = 1, math.min(#previous, KEEP_KILLS - 1) do
-    kept[i + 1] = previous[i]
+  local all = { record }
+  for i, older in ipairs(previous) do
+    all[i + 1] = older
+  end
+  local best = {}
+  if settings.keepBest then
+    for _, kind in ipairs(ns.TYPES) do
+      -- On a tie the newest counts, so nothing extra is held for a type that stayed at zero.
+      best[
+        ns.BestFight(all, kind.key, 1) --[[@as ProgressReflection.Record]]
+      ] = true
+    end
+  end
+  local kept = {}
+  for i, candidate in ipairs(all) do
+    if i <= settings.keepKills or best[candidate] then kept[#kept + 1] = candidate end
   end
   fights[key] = kept
   return previous
+end
+
+--- The kill with the best per second value of one type. For damage taken, the less the better.
+---@param fights ProgressReflection.Record[]
+---@param type ProgressReflection.TypeKey
+---@param first integer where to start: 2 leaves the latest out
+---@return ProgressReflection.Record?
+function ns.BestFight(fights, type, first)
+  local sign = type == "taken" and -1 or 1
+  local best, bestValue
+  for i = first, #fights do
+    local value = sign * fights[i][type] / fights[i].duration
+    if not best or value > bestValue then
+      best, bestValue = fights[i], value
+    end
+  end
+  return best
 end
 
 --- Deletes one saved kill, and the boss with its last one.

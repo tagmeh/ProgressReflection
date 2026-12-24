@@ -13,5 +13,5 @@ body:
     id: addon-version
     attributes:
       label: Addon version
-      description: Shown in chat when you log in.
+      description: "`/pr help` shows it."
       placeholder: "0.1.0"

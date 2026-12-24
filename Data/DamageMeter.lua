@@ -11,6 +11,15 @@ function ns.NewestSession()
   return sessions[#sessions]
 end
 
+--- The name the meter gave a session, which may be secret.
+---@param sessionID integer
+---@return string?
+function ns.SessionName(sessionID)
+  for _, session in ipairs(C_DamageMeter.GetAvailableCombatSessions()) do
+    if session.sessionID == sessionID then return session.name end
+  end
+end
+
 --- One meter type of a session, and the player's own row in it.
 ---@param sessionID integer
 ---@param meterType integer

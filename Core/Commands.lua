@@ -1,4 +1,5 @@
 -- The /personalreflection and /pr commands.
+local addonName = ...
 ---@class ProgressReflection
 local ns = select(2, ...)
 
@@ -9,6 +10,8 @@ local function setEnabled(enabled)
   if not enabled then
     ns.DiscardFight()
     ns.MeterClear()
+  else
+    ns.MeterUpdateVisibility()
   end
   print(ns.T(enabled and "tracking_enabled" or "tracking_disabled"))
 end
@@ -26,7 +29,7 @@ local COMMANDS = {
   list = function() ns.ToggleKills() end,
   compare = function() ns.OpenCompare() end,
   probe = function() ns.Probe() end,
-  help = function() print(ns.T("help")) end,
+  help = function() print(ns.T("help", C_AddOns.GetAddOnMetadata(addonName, "Version"))) end,
 }
 
 SLASH_PROGRESSREFLECTION1 = "/personalreflection"

@@ -1,54 +1,66 @@
 -- The race window, in the look of Blizzard's damage meter: one type at a time, your fight next to the
--- "ghosts" of your last kills. Live values may be secret: they are only passed on to widgets.
+-- "ghosts" of past kills, as many as the Display setting asks for; the list scrolls. Live values may be secret: they are only passed on to widgets.
 -- A secret cannot be compared either, so during a fight your row stays on top and only the ghosts are
 -- sorted. After the kill all rows are sorted together.
 ---@class ProgressReflection
 local ns = select(2, ...)
 
 -- Geometry from Blizzard_DamageMeter's session window and entry templates.
-local ROWS = 5
+local ROWS = 5 -- rows of the untouched window; more are scrolled to
+local MAX_PAST = 40
+local LINGER = 10 -- seconds the meter stays after combat when it only shows in combat
 local HEADER_HEIGHT = 32
 local ROWS_TOP = HEADER_HEIGHT + 2
 local MIN_WIDTH, MAX_WIDTH, MAX_HEIGHT = 200, 600, 400
 local HEADER_BUTTONS = 56 -- room the gear and minimize buttons take
 
-local window, background, content, dropdown, typeName, enemy, minimizeButton, resizeButton, rows, ticker
+local window, background, content, dropdown, typeName, enemy, minimizeButton, resizeButton, ticker
+local box, view
+local inCombat, linger
 local fight, result -- what is on screen: a fight in progress, or a finished one
+
+---@class ProgressReflection.Entry What one meter row shows.
+---@field source (ProgressReflection.Record|"live")? what a click breaks down
+---@field isYou boolean
+---@field name string
+---@field rank integer?
+---@field min number
+---@field max number possibly secret
+---@field value number possibly secret
+---@field total string? the text left of the parentheses; nil for no text
+---@field perSecond string?
+---@field order number what the rows are sorted by
+
+---@type ProgressReflection.Entry[]
+local entries = {} -- reused on every tick
+local used, listed = 0, nil -- entries filled by the current draw, and how many the list holds
 local ghosts = {} -- reused on every tick
 
---- Copies the game meter's look and lays the rows out.
+--- Copies the game meter's look and lays the list out.
 local function applyStyle()
   local meter = DamageMeter
   local height, spacing = ns.MeterStyle()
   background:SetAlpha(meter and meter:GetBackgroundAlpha() or 1)
   window:SetAlpha(meter and meter:GetWindowAlpha() or 1)
+  view:SetElementExtent(height)
+  view:SetPadding(0, 0, 0, 0, spacing)
+  listed = nil -- so the next draw lays every row out again
 
-  for i, row in ipairs(rows) do
-    local y = -ROWS_TOP - (i - 1) * (height + spacing)
-    ns.StyleRow(row)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", window, "TOPLEFT", 5, y)
-    row:SetPoint("TOPRIGHT", window, "TOPRIGHT", -1, y)
-  end
-
-  -- Never so small that a row, possibly the current fight, is cut off.
-  local minHeight = ROWS_TOP + ROWS * height + (ROWS - 1) * spacing + 6
-  window:SetResizeBounds(MIN_WIDTH, minHeight, MAX_WIDTH, math.max(MAX_HEIGHT, minHeight))
-  -- Until resized by hand, the window is just tall enough for its rows.
-  if not ProgressReflectionSettings.meterSize or window:GetHeight() < minHeight then window:SetHeight(minHeight) end
+  -- Never so small that the first row is cut off. Until resized by hand, the window holds ROWS rows.
+  local minHeight = ROWS_TOP + height + 6
+  window:SetResizeBounds(MIN_WIDTH, minHeight, MAX_WIDTH, MAX_HEIGHT)
+  local fullHeight = ROWS_TOP + ROWS * height + (ROWS - 1) * spacing + 6
+  if not ProgressReflectionSettings.meterSize then window:SetHeight(fullHeight) end
 end
 
---- Gives a row its owner's look. The rows change hands as the order changes.
+--- Fills a row with an entry. Rows change hands as the order changes.
 ---@param row ProgressReflection.Widget
----@param source (ProgressReflection.Record|"live")? what a click breaks down
----@param isYou boolean
----@param name string
----@param rank integer?
-local function dress(row, source, isYou, name, rank)
-  row.source, row.label = source, name
+---@param entry ProgressReflection.Entry
+local function paint(row, entry)
+  row.source, row.label = entry.source, entry.name
   ---@diagnostic disable-next-line: param-type-mismatch (the definitions type unit tokens too narrowly)
   local _, class = UnitClass("player")
-  if isYou then
+  if entry.isYou then
     local color = RAID_CLASS_COLORS[class]
     row.icon:SetAtlas("classicon-" .. class:lower())
     row.bar:SetStatusBarColor(color.r, color.g, color.b)
@@ -59,8 +71,42 @@ local function dress(row, source, isYou, name, rank)
     row.bar:SetStatusBarColor(0.6, 0.6, 0.65)
     row:SetAlpha(0.75)
   end
-  row.name:SetText(rank and (rank .. ". " .. name) or name)
-  row:Show()
+  row.name:SetText(entry.rank and (entry.rank .. ". " .. entry.name) or entry.name)
+  row.bar:SetMinMaxValues(entry.min, entry.max)
+  row.bar:SetValue(entry.value)
+  if entry.total then
+    row.value:SetFormattedText("%s (%s)", entry.total, entry.perSecond)
+  else
+    row.value:SetText("")
+  end
+end
+
+--- The next free entry of this draw.
+---@param source (ProgressReflection.Record|"live")?
+---@param isYou boolean
+---@param name string
+---@return ProgressReflection.Entry
+local function add(source, isYou, name)
+  used = used + 1
+  local entry = entries[used] or {}
+  entries[used] = entry
+  entry.source, entry.isYou, entry.name, entry.rank = source, isYou, name, nil
+  entry.min, entry.max, entry.value, entry.total, entry.perSecond, entry.order = 0, 1, 0, nil, nil, 0
+  return entry
+end
+
+--- Puts the entries of this draw on screen, keeping the scroll position.
+local function show()
+  if used ~= listed then
+    local indexes = {}
+    for i = 1, used do
+      indexes[i] = i
+    end
+    listed = used
+    box:SetDataProvider(CreateDataProvider(indexes), ScrollBoxConstants.RetainScrollPosition)
+  else
+    box:ForEachFrame(function(row, index) paint(row, entries[index]) end)
+  end
 end
 
 --- The row label of a past kill.
@@ -85,37 +131,26 @@ local function setTitle(name)
   fitTitle()
 end
 
---- Hides this row and the ones below.
----@param from integer
-local function hideRows(from)
-  for i = from, ROWS do
-    rows[i]:Hide()
+--- Calls take for every past kill the Display setting asks for.
+---@param past ProgressReflection.Record[]? newest first
+---@param type ProgressReflection.TypeKey
+---@param take fun(record: ProgressReflection.Record)
+local function eachShown(past, type, take)
+  local mode = ProgressReflectionSettings.meterMode
+  if mode == "current" or not past or not past[1] then return end
+  if mode == "previous" then return take(past[1]) end
+  if mode == "best" then
+    return take(ns.BestFight(past, type, 1) --[[@as ProgressReflection.Record]])
   end
-end
-
---- Fills the reused ghost list from past fights, highest first.
----@param past ProgressReflection.Record[]?
----@param value fun(record: ProgressReflection.Record): number
----@return integer count
-local function sortGhosts(past, value)
-  local count = past and math.min(#past, ROWS - 1) or 0
-  for i = 1, count do
-    local ghost = ghosts[i] or {}
-    ghosts[i] = ghost
-    ---@cast past -nil
-    ghost.record, ghost.value = past[i], value(past[i])
+  for i = 1, math.min(#past, MAX_PAST) do
+    take(past[i])
   end
-  for i = count + 1, #ghosts do
-    ghosts[i] = nil
-  end
-  table.sort(ghosts, function(a, b) return a.value > b.value end)
-  return count
 end
 
 --- Your running numbers against the ghosts at the same moment of their fight.
 local function drawLive()
   local session = ns.NewestSession()
-  if not session then return hideRows(1) end
+  if not session then return end
   local kind = ns.SelectedType()
   local key, name = fight.key, fight.name
   if not key then
@@ -125,75 +160,70 @@ local function drawLive()
   end
   setTitle(name)
 
-  local past = key and ns.PastFights(key)
   local elapsed = GetTime() - fight.startTime
-  local count = sortGhosts(
-    past,
-    function(record) return ns.CurveAt(record.curve[kind.key], record[kind.key], record.duration, elapsed) end
-  )
-  -- A bar is full at the highest total any of the past kills reached.
-  local scale
-  for i = 1, count do
-    scale = math.max(scale or 1, ghosts[i].record[kind.key])
+  local count, scale = 0, nil
+  eachShown(key and ns.PastFights(key), kind.key, function(record)
+    count = count + 1
+    local ghost = ghosts[count] or {}
+    ghosts[count] = ghost
+    ghost.record = record
+    ghost.value = ns.CurveAt(record.curve[kind.key], record[kind.key], record.duration, elapsed)
+    -- A bar is full at the highest total any of the shown kills reached.
+    scale = math.max(scale or 1, record[kind.key])
+  end)
+  for i = count + 1, #ghosts do
+    ghosts[i] = nil
   end
+  table.sort(ghosts, function(a, b) return a.value > b.value end)
 
   local data, source = ns.PlayerData(session.sessionID, kind.meterType)
   -- What a carried-on meter session held before this pull.
   local base = session.sessionID == fight.baseID and fight.base and fight.base[kind.key]
-  local you = rows[1]
-  dress(you, "live", true, ns.T("current"))
-  you.bar:SetMinMaxValues(base or 0, scale and (base or 0) + scale or data.maxAmount)
-  you.bar:SetValue(source and source.totalAmount or base or 0)
+  local you = add("live", true, ns.T("current"))
+  you.min = base or 0
+  you.max = scale and (base or 0) + scale or data.maxAmount
+  you.value = source and source.totalAmount or base or 0
   -- With an earlier pull in the session, the meter's numbers are not this fight's, and a secret cannot
   -- be corrected.
-  if base and base > 0 then
-    you.value:SetText("")
-  else
-    you.value:SetFormattedText(
-      "%s (%s)",
-      ns.FormatAmount(source and source.totalAmount or 0),
-      ns.FormatAmount(source and source.amountPerSecond or 0)
-    )
+  if not base or base == 0 then
+    you.total = ns.FormatAmount(source and source.totalAmount or 0)
+    you.perSecond = ns.FormatAmount(source and source.amountPerSecond or 0)
   end
 
   for i = 1, count do
-    local record, amount, row = ghosts[i].record, ghosts[i].value, rows[i + 1]
-    dress(row, record, false, killName(record))
-    row.bar:SetMinMaxValues(0, scale)
-    row.bar:SetValue(amount)
+    local record, amount = ghosts[i].record, ghosts[i].value
+    local entry = add(record, false, killName(record))
+    entry.max, entry.value = scale or 1, amount
     local seconds = math.max(1, math.min(elapsed, record.duration))
-    row.value:SetFormattedText("%s (%s)", ns.FormatAmount(amount), ns.FormatAmount(amount / seconds))
+    entry.total, entry.perSecond = ns.FormatAmount(amount), ns.FormatAmount(amount / seconds)
   end
-  if count == 0 then
-    local row = rows[2]
-    dress(row, nil, false, ns.T("no_kill"))
-    row.bar:SetMinMaxValues(0, 1)
-    row.bar:SetValue(0)
-    row.value:SetText("")
-  end
-  hideRows(math.max(count, 1) + 2)
+  if count == 0 and ProgressReflectionSettings.meterMode ~= "current" then add(nil, false, ns.T("no_kill")) end
 end
 
---- The finished kill among the ones before it, by per-second value: totals on one enemy hardly differ.
+--- The finished fight among the kills before it, by per-second value: totals on one enemy hardly differ.
 local function drawResult()
   local kind = ns.SelectedType()
   setTitle(result.name)
-  local all = { result.record }
-  for i = 1, math.min(#result.previous, ROWS - 1) do
-    all[#all + 1] = result.previous[i]
+  local function addKill(record)
+    local isYou = record == result.record
+    local entry = add(record, isYou, isYou and ns.T("current") or killName(record))
+    entry.order = record[kind.key] / record.duration
+    entry.value = entry.order
+    entry.total, entry.perSecond = ns.FormatAmount(record[kind.key]), ns.FormatAmount(entry.order)
   end
-  local function perSecond(record) return record[kind.key] / record.duration end
-  table.sort(all, function(a, b) return perSecond(a) > perSecond(b) end)
+  addKill(result.record)
+  eachShown(result.previous, kind.key, addKill)
 
-  local scale = math.max(perSecond(all[1]), 1)
-  for i, record in ipairs(all) do
-    local row, isYou = rows[i], record == result.record
-    dress(row, record, isYou, isYou and ns.T("current") or killName(record), i)
-    row.bar:SetMinMaxValues(0, scale)
-    row.bar:SetValue(perSecond(record))
-    row.value:SetFormattedText("%s (%s)", ns.FormatAmount(record[kind.key]), ns.FormatAmount(perSecond(record)))
+  -- Only the entries of this draw take part.
+  for i = #entries, used + 1, -1 do
+    entries[i] = nil
   end
-  hideRows(#all + 1)
+  table.sort(entries, function(a, b) return a.order > b.order end)
+  local scale = math.max(entries[1].order, 1)
+  for i, entry in ipairs(entries) do
+    entry.max = scale
+    if used > 1 then entry.rank = i end
+  end
 end
 
 --- Redraws the window. A hidden meter is drawn when it is shown again.
@@ -201,14 +231,15 @@ local function draw()
   -- A hidden meter is drawn when it is shown again.
   if not window:IsShown() then return end
   typeName:SetText(ns.SelectedType().label)
+  used = 0
   if fight then
     drawLive()
   elseif result then
     drawResult()
   else
     setTitle()
-    hideRows(1)
   end
+  show()
   ns.AbilitiesRefresh(result and result.record)
 end
 
@@ -251,17 +282,40 @@ local function startMoving()
   if not ProgressReflectionSettings.meterLocked then window:StartMoving() end
 end
 
---- A row that shows its abilities on a click and drags the window.
----@return table
-local function createRow()
-  local row = ns.SkinRow(CreateFrame("Button", nil, content))
-  row:RegisterForDrag("LeftButton")
-  row:SetScript("OnDragStart", startMoving)
-  row:SetScript("OnDragStop", saveLayout)
-  row:SetScript("OnClick", function(self)
-    if self.source then ns.ToggleAbilities(window, content, self.source, self.label) end
-  end)
-  return row
+--- Sets up a list row when the list first uses it, and fills it. A click shows its abilities, and rows
+--- drag the window like the rest of it.
+---@param row ProgressReflection.Widget
+---@param index integer
+local function initRow(row, index)
+  if not row.bar then
+    ns.SkinRow(row)
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnDragStart", startMoving)
+    row:SetScript("OnDragStop", saveLayout)
+    row:SetScript("OnClick", function(self)
+      if self.source then ns.ToggleAbilities(window, content, self.source, self.label) end
+    end)
+  end
+  ns.StyleRow(row)
+  paint(row, entries[index])
+end
+
+--- The scrolling list of rows. Its scroll bar shows only when the rows do not fit.
+local function createList()
+  box = CreateFrame("Frame", nil, content, "WowScrollBoxList")
+  local bar = CreateFrame("EventFrame", nil, content, "MinimalScrollBar")
+  bar:SetPoint("TOPRIGHT", window, "TOPRIGHT", -6, -ROWS_TOP - 2)
+  bar:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -6, 16)
+  view = CreateScrollBoxListLinearView()
+  view:SetElementInitializer("Button", initRow)
+  ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
+  local top = CreateAnchor("TOPLEFT", window, "TOPLEFT", 5, -ROWS_TOP)
+  ScrollUtil.AddManagedScrollBarVisibilityBehavior(
+    box,
+    bar,
+    { top, CreateAnchor("BOTTOMRIGHT", window, "BOTTOMRIGHT", -18, 6) },
+    { top, CreateAnchor("BOTTOMRIGHT", window, "BOTTOMRIGHT", -1, 6) }
+  )
 end
 
 --- The meter type picker in the header.
@@ -359,10 +413,7 @@ local function build()
 
   content = CreateFrame("Frame", nil, window)
   content:SetAllPoints()
-  rows = {}
-  for i = 1, ROWS do
-    rows[i] = createRow()
-  end
+  createList()
 
   resizeButton = CreateFrame("Button", nil, window)
   resizeButton:SetSize(60, 60)
@@ -388,6 +439,22 @@ local function build()
   window:Hide()
 end
 
+--- Whether the settings want the meter on screen now.
+---@return boolean
+local function wanted()
+  local settings = ProgressReflectionSettings
+  if settings.meterHidden or settings.disabled then return false end
+  if settings.meterVisibility == "combat" then return inCombat == true end
+  if settings.meterVisibility == "instance" then return IsInInstance() == true end
+  return true
+end
+
+--- Cancels a pending hide after combat.
+local function stopLinger()
+  if linger then linger:Cancel() end
+  linger = nil
+end
+
 --- Stops the live redraw.
 local function stopTicker()
   if ticker then ticker:Cancel() end
@@ -404,8 +471,11 @@ function ns.MeterStart(info)
   stopTicker()
   applyStyle()
   fight, result = info, nil
-  window:SetShown(not ProgressReflectionSettings.meterHidden)
+  inCombat = true
+  stopLinger()
+  window:SetShown(wanted())
   draw()
+  box:ScrollToBegin()
   ticker = C_Timer.NewTicker(0.2, draw)
 end
 
@@ -418,11 +488,23 @@ function ns.MeterResult(name, record, previous)
   if not window then return end
   fight, result = nil, { name = name, record = record, previous = previous }
   draw()
+  -- Among many kills, start at this one.
+  if window:IsShown() then
+    for i, entry in ipairs(entries) do
+      if entry.source == record then box:ScrollToElementDataIndex(i, ScrollBoxConstants.AlignCenter) end
+    end
+  end
+end
+
+--- Redraws after the Display setting changed.
+function ns.MeterRefresh()
+  if window then draw() end
 end
 
 --- Forgets the fight and result on show, and closes the meter until the next fight or /pr show.
 function ns.MeterClear()
   stopTicker()
+  stopLinger()
   fight, result = nil, nil
   if window then window:Hide() end
 end
@@ -440,3 +522,40 @@ function ns.SetMeterShown(shown)
   window:Show()
   draw()
 end
+
+--- Shows or hides the meter as the settings ask.
+function ns.MeterUpdateVisibility()
+  local show = wanted()
+  if not window then
+    if not show then return end
+    build()
+  end
+  if not show then
+    window:Hide()
+  elseif not window:IsShown() then
+    applyStyle()
+    window:Show()
+    draw()
+  end
+end
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+frame:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_ENTERING_WORLD" then
+    inCombat = InCombatLockdown()
+  else
+    inCombat = event == "PLAYER_REGEN_DISABLED"
+  end
+  stopLinger()
+  if event == "PLAYER_REGEN_ENABLED" then
+    -- Long enough to see where the fight ranks.
+    if ProgressReflectionSettings.meterVisibility == "combat" then
+      linger = C_Timer.NewTimer(LINGER, ns.MeterUpdateVisibility)
+    end
+  else
+    ns.MeterUpdateVisibility()
+  end
+end)

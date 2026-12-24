@@ -65,7 +65,7 @@ Still from API docs and community reports, not tested:
   ENCOUNTER_START / ENCOUNTER_END.
 
 ## Probe (temporary)
-`Debug/Probe.lua` records C_DamageMeter returns around encounters (any other fight counts as a stand-in
+While "Enable debugging" is ticked, `Debug/Probe.lua` records C_DamageMeter returns around encounters (any other fight counts as a stand-in
 "test fight", which has no Encounter restriction) and on `/pr probe`, into
 `ProgressReflectionDB.probe`, readable after /reload in
 WTF/Account/<account>/<realm>/<character>/SavedVariables/ProgressReflection.lua. Delete it once findings are

@@ -23,19 +23,6 @@ end
 ---@return number
 local function perSecond(record, type) return record[type] / record.duration end
 
---- The kill to beat: the best of the earlier ones. For damage taken, the less the better.
----@param fights ProgressReflection.Record[]
----@param type ProgressReflection.TypeKey
----@return ProgressReflection.Record?
-local function defaultPast(fights, type)
-  local sign = type == "taken" and -1 or 1
-  local best
-  for i = 2, #fights do
-    if not best or sign * perSecond(fights[i], type) > sign * perSecond(best, type) then best = fights[i] end
-  end
-  return best
-end
-
 --- The heading over one side.
 ---@param text string?
 ---@param record ProgressReflection.Record?
@@ -92,7 +79,7 @@ local function refresh()
     kills[#kills + 1] = fights[i]
     if fights[i] == selectedPast then past = selectedPast end
   end
-  past = past or (current and defaultPast(fights, kind.key))
+  past = past or (current and ns.BestFight(fights, kind.key, 2))
   for i, record in ipairs(kills) do
     kills[i] = { record = record, chosen = record == past, type = kind.key }
   end

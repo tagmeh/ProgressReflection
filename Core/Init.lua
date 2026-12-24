@@ -1,9 +1,9 @@
--- Sets up the saved variables and says hello.
+-- Sets up the saved variables.
 local addonName = ...
 ---@class ProgressReflection
 local ns = select(2, ...)
 
---- Says in chat that the addon is loaded.
+--- Says in chat that the addon is loaded, when debugging.
 local function printStatus() print(ns.T("status", C_AddOns.GetAddOnMetadata(addonName, "Version"))) end
 
 local frame = CreateFrame("Frame")
@@ -11,7 +11,7 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function(self, event, loaded)
   if event == "PLAYER_LOGIN" then
-    printStatus()
+    if ProgressReflectionSettings.debug then printStatus() end
   elseif loaded == addonName then
     ---@type ProgressReflection.DB
     ProgressReflectionDB = ProgressReflectionDB or {}
