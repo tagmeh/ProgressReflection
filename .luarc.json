@@ -15,6 +15,7 @@
     "ProgressReflectionSettings",
     "ProgressReflectionSectionHeaderMixin",
     "Settings",
+    "CreateSettingsButtonInitializer",
     "Minimap",
     "GameTooltip",
     "GameTooltip_Hide",

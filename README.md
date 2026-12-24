@@ -47,6 +47,7 @@ Open them with `/pr settings`, the gear, or a right-click on the minimap button.
 - **Ignore fights shorter than (seconds):** shorter fights are shown but not saved. 0, the default, saves fights of any length.
 - **Kills kept per boss or mob:** 1 to 40, four by default. If you lower it, a boss keeps its older kills until you next save a kill of it.
 - **Always keep the best kills** (on by default): keeps your best damage done, damage taken and healing done kills even when they are older than the kills kept, so a boss can have up to three more. While **Display** is set to the n best kills, it keeps your best n of each, up to 3 × n more. A kill already dropped does not come back.
+- **Delete all:** deletes every saved boss and mob kill of the character you are on, after a warning. It cannot be undone. Your settings and your other characters' kills stay.
 - **Enable debugging** (off by default): shows chat messages at login and when a kill is saved, and records diagnostic data about boss fights in the addon's saved variables.
 - **Display minimap button:** hides or shows the button.
 

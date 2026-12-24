@@ -692,13 +692,14 @@ end
 --- Takes deleted kills off the meter.
 function ns.MeterKillsChanged()
   if not window or not result or not result.key then return end
+  -- With none left, the kill on show is gone too.
+  if not ns.PastFights(result.key) then
+    result = nil
+    draw()
+    return
+  end
   if result.latest then
-    if ns.PastFights(result.key) then
-      browse(result.key, result.name)
-    else
-      result = nil
-      draw()
-    end
+    browse(result.key, result.name)
     return
   end
   local saved = {}

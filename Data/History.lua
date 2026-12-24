@@ -171,6 +171,13 @@ function ns.DeleteFight(key, record)
   merged[key] = nil
 end
 
+--- Deletes every kill of every boss and mob, this character's.
+function ns.DeleteAll()
+  ProgressReflectionDB.fights = nil
+  wipe(unsaved)
+  wipe(merged)
+end
+
 --- Deletes every kill of a boss.
 ---@param key string
 function ns.DeleteBoss(key)

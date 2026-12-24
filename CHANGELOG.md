@@ -3,6 +3,7 @@
 ### Added
 
 - The version is shown in the minimap button's tooltip and at the bottom of the settings page.
+- A "Delete all" button on the settings page that deletes every saved boss and mob kill of the character, after a warning.
 - A "Current and best n kills" choice for "Display", with a "Kills shown (n)" slider from 1 to 10. While it is selected, "Always keep the best kills" saves your best n of each type, not just the best one.
 
 ## 0.1.1

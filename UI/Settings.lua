@@ -60,6 +60,15 @@ local function addSlider(key, label, default, min, max)
   return Settings.CreateSlider(category, setting, range, ns.T(label .. "_tooltip"))
 end
 
+--- Deletes every kill after a warning, and redraws what listed them.
+local function confirmDeleteAll()
+  ns.Confirm(ns.T("confirm_delete_all"), function()
+    ns.DeleteAll()
+    ns.KillsChanged()
+    ns.MeterKillsChanged()
+  end)
+end
+
 --- The choices of the meter's Visibility dropdown.
 ---@return table
 local function visibilities()
@@ -117,6 +126,13 @@ function ns.InitSettings(onMinimapChanged)
   addHeader(layout, "history")
   addSlider("keepKills", "keep_kills", 4, 1, 40)
   addCheckbox("keepBest", "keep_best", true)
+  layout:AddInitializer(CreateSettingsButtonInitializer(
+    ns.T("delete_all"),
+    ns.T("delete_all_button"),
+    confirmDeleteAll,
+    ns.T("delete_all_tooltip"),
+    true -- found by the options search
+  ))
 
   layout:AddInitializer(
     Settings.CreateElementInitializer("ProgressReflectionFooterTemplate", { name = ns.T("version", ns.Version()) })
