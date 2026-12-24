@@ -95,6 +95,17 @@ function ns.InitSettings(onMinimapChanged)
   addCheckbox("debug", "debug", false)
 
   addHeader(layout, "meter")
+  -- Stored as meterHidden, which /pr hide and the meter's menu also set.
+  local show = Settings.RegisterProxySetting(
+    category,
+    "PROGRESSREFLECTION_SHOWMETER",
+    Settings.VarType.Boolean,
+    ns.T("show_meter"),
+    true,
+    function() return not ProgressReflectionSettings.meterHidden end,
+    function(shown) ns.SetMeterHidden(not shown) end
+  )
+  Settings.CreateCheckbox(category, show, ns.T("show_meter_tooltip"))
   local mode = register("meterMode", Settings.VarType.String, "display", "all")
   Settings.CreateDropdown(category, mode, meterModes, ns.T("display_tooltip"))
   Settings.SetOnValueChangedCallback("PROGRESSREFLECTION_METERMODE", function() ns.MeterRefresh() end)

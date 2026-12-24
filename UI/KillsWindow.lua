@@ -288,7 +288,10 @@ end
 function ns.ToggleKills()
   if not panel then build() end
   panel:SetShown(not panel:IsShown())
-  if panel:IsShown() then refresh() end
+  if not panel:IsShown() then return end
+  -- At the meter's enemy, else the one fought last.
+  selectedKey, selectedKill = ns.MeterKey(), nil
+  refresh()
 end
 
 --- Redraws the windows that list saved kills.

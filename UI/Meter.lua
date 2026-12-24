@@ -30,8 +30,7 @@ local pinned -- /pr show asked for the meter although the visibility setting wou
 ---@field name string?
 ---@field record ProgressReflection.Record? the kill compared with the ones before it
 ---@field previous ProgressReflection.Record[]
----@field latest boolean? record is a saved kill picked from the menu, not the fight just fought
----@field note string? why the last fight was not saved
+---@field latest boolean? record is a kill picked from the menu, not the fight just fought
 
 ---@type ProgressReflection.FightInfo?
 local fight
@@ -154,7 +153,7 @@ local function setTitle(name)
   fitTitle()
 end
 
---- A row without a bar that says why there is nothing, or why the fight was not saved.
+--- A row without a bar that says why there is nothing.
 ---@param text string
 local function addNote(text) add(nil, false, text) end
 
@@ -289,17 +288,7 @@ local function drawResult()
     entry.max = scale
     if #entries > 1 then entry.rank = i end
   end
-  if shown.note then addNote(shown.note) end
-end
-
---- What the meter says before the first fight.
----@return string
-local function idleNote()
-  local settings = ProgressReflectionSettings
-  if settings.recordBosses and not settings.recordTrash and not settings.recordTrivial then
-    return ns.T("only_bosses")
-  end
-  return ns.T("waiting")
+  if #entries == 0 then addNote(ns.T("no_kill")) end
 end
 
 --- Redraws the window. A hidden meter is drawn when it is shown again.
@@ -317,18 +306,17 @@ local function draw()
     drawResult()
   else
     setTitle()
-    addNote(idleNote())
+    addNote(ns.T("waiting"))
   end
   show()
   -- A live breakdown turns into the saved fight's, not into that of an enemy picked from the menu.
   ns.AbilitiesRefresh(result and not result.latest and result.record or nil)
 end
 
---- Puts an enemy's latest saved kill on the meter, among its own earlier kills.
+--- Puts an enemy's latest kill on the meter, among its own earlier kills.
 ---@param key string?
 ---@param name string?
----@param note string?
-local function browse(key, name, note)
+local function browse(key, name)
   -- A secret name cannot be measured for the header's menu, or matched with saved kills.
   if name and issecretvalue(name) then name = nil end
   local fights = key and ns.PastFights(key)
@@ -337,8 +325,7 @@ local function browse(key, name, note)
     ---@cast fights -nil
     previous[i - 1] = fights[i]
   end
-  fight, result =
-    nil, { key = key, name = name, record = fights and fights[1], previous = previous, latest = true, note = note }
+  fight, result = nil, { key = key, name = name, record = fights and fights[1], previous = previous, latest = true }
   draw()
 end
 
@@ -542,9 +529,7 @@ local function createSettingsDropdown()
       function() settings.meterLocked = not settings.meterLocked end
     )
     root:CreateDivider()
-    root:CreateButton(DAMAGE_METER_HIDE_WINDOW, function()
-      ns.Confirm(ns.T("confirm_delete_window"), function() ns.SetMeterShown(false) end)
-    end)
+    root:CreateButton(ns.T("hide_meter"), function() ns.HideMeterFromMenu() end)
   end)
 end
 
@@ -620,16 +605,29 @@ local function build()
   window:Hide()
 end
 
---- Whether the settings want the meter on screen now.
+--- Whether the Visibility setting has the meter on screen now.
 ---@return boolean
-local function wanted()
+local function inView()
   local settings = ProgressReflectionSettings
-  if settings.meterHidden or settings.disabled then return false end
-  if pinned then return true end
   if settings.meterVisibility == "combat" then return inCombat == true end
   if settings.meterVisibility == "nocombat" then return not inCombat end
   if settings.meterVisibility == "instance" then return IsInInstance() == true end
   return true
+end
+
+--- Whether the meter should be on screen now.
+---@return boolean
+local function wanted()
+  local settings = ProgressReflectionSettings
+  if settings.meterHidden or settings.disabled then return false end
+  return pinned or inView()
+end
+
+--- The saved kills' key of the enemy the meter is on, which the other windows open at.
+---@return string?
+function ns.MeterKey()
+  if fight then return (fightEnemy()) end
+  return result and result.key
 end
 
 --- Stops the live redraw.
@@ -641,14 +639,11 @@ end
 --- The fight is over and waiting for its numbers: the window stays as it is.
 function ns.MeterStop() stopTicker() end
 
---- The fight does not count: a wipe, a death or nothing to save. The meter goes back to the enemy's saved
---- kills, with a note saying why.
----@param note string
-function ns.MeterDiscard(note)
+--- The fight does not count: a wipe, a death or no damage. The meter goes back to the enemy's kills.
+function ns.MeterDiscard()
   stopTicker()
   if not fight then return end
-  local key, name = fightEnemy()
-  browse(key, name, note)
+  browse(fightEnemy())
 end
 
 --- Opens the race for a fight that just began.
@@ -679,11 +674,10 @@ end
 ---@param name string
 ---@param record ProgressReflection.Record
 ---@param previous ProgressReflection.Record[]
----@param note string? why it was not saved
-function ns.MeterResult(key, name, record, previous, note)
+function ns.MeterResult(key, name, record, previous)
   stopTicker()
   if not window then return end
-  fight, result = nil, { key = key, name = name, record = record, previous = previous, note = note }
+  fight, result = nil, { key = key, name = name, record = record, previous = previous }
   draw()
   scrollToResult()
 end
@@ -693,7 +687,7 @@ function ns.MeterKillsChanged()
   if not window or not result or not result.key then return end
   if result.latest then
     if ns.PastFights(result.key) then
-      browse(result.key, result.name, result.note)
+      browse(result.key, result.name)
     else
       result = nil
       draw()
@@ -723,18 +717,25 @@ function ns.MeterClear()
   if window then window:Hide() end
 end
 
---- Shows or hides the meter. A hidden meter stays hidden through later fights and sessions. Showing it
---- while the visibility setting would hide it keeps it open until /pr hide or a reload.
+--- Shows or hides the meter. Showing it while the Visibility setting would hide it overrides that setting,
+--- without changing it, until hidden again or a reload; hiding then only ends the override. Otherwise a
+--- hidden meter stays hidden through later fights and sessions.
 ---@param shown boolean
 function ns.SetMeterShown(shown)
-  ProgressReflectionSettings.meterHidden = not shown or nil
+  local override = pinned
   pinned = nil
   stopFade()
   if not shown then
+    if override and not inView() then
+      print(ns.T("override_ended"))
+    else
+      ProgressReflectionSettings.meterHidden = true
+    end
     if window then window:Hide() end
     return
   end
-  pinned = not ProgressReflectionSettings.disabled and not wanted() or nil
+  ProgressReflectionSettings.meterHidden = nil
+  pinned = not ProgressReflectionSettings.disabled and (override or not inView()) or nil
   if not window then build() end
   applyStyle()
   window:Show()
@@ -762,7 +763,24 @@ function ns.MeterUpdateVisibility()
   end
 end
 
---- The visibility setting was changed, which ends the hold of an earlier /pr show.
+--- Hide meter in the meter's menu. Ending an override of /pr show loses nothing, so it does not ask.
+function ns.HideMeterFromMenu()
+  if pinned and not inView() then
+    ns.SetMeterShown(false)
+  else
+    ns.Confirm(ns.T("confirm_hide_meter"), function() ns.SetMeterShown(false) end)
+  end
+end
+
+--- The Show meter checkbox. Unlike /pr show, it leaves the Visibility setting in charge.
+---@param hidden boolean
+function ns.SetMeterHidden(hidden)
+  ProgressReflectionSettings.meterHidden = hidden or nil
+  pinned = nil
+  ns.MeterUpdateVisibility()
+end
+
+--- The visibility setting was changed, which ends the override of an earlier /pr show.
 function ns.MeterVisibilityChanged()
   pinned = nil
   ns.MeterUpdateVisibility()

@@ -95,7 +95,7 @@ local function refresh()
     lineSort and lineSort.column == "past" and lineSort or nil
   )
   currentHeading:SetSort(
-    heading(ns.T("current"), current, kind.key),
+    heading(ns.T("latest"), current, kind.key),
     lineSort and lineSort.column == "current" and lineSort or nil
   )
   killList:SetDataProvider(CreateDataProvider(kills), ScrollBoxConstants.RetainScrollPosition)
@@ -267,16 +267,16 @@ local function build()
 end
 
 --- Opens the comparison for a boss, optionally against a given earlier kill.
----@param key string? the last one fought if nil
+---@param key string? the meter's enemy if nil, else the one fought last
 ---@param record ProgressReflection.Record?
 function ns.OpenCompare(key, record)
   if not panel then build() end
-  selectedKey, selectedPast = key or latestBoss(), record
+  selectedKey, selectedPast = key or ns.MeterKey() or latestBoss(), record
   panel:Show()
   refresh()
 end
 
---- Opens the comparison of the last boss fought, or closes it.
+--- Opens the comparison of the meter's enemy, or closes it.
 function ns.ToggleCompare()
   if panel and panel:IsShown() then
     panel:Hide()

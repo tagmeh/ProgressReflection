@@ -1,18 +1,62 @@
--- The saved kills: the last successful ones of each boss or mob, newest first, in ProgressReflectionDB.fights.
+-- The kills of each boss or mob, newest first. Saved ones, the last successful ones the settings record, are
+-- in ProgressReflectionDB.fights; the others are only held until a reload. Every view shows both alike.
 ---@class ProgressReflection
 local ns = select(2, ...)
 
---- The saved kills of a boss, newest first.
+---@type table<string, ProgressReflection.Record[]>
+local unsaved = {} -- by key; a list is replaced when added to, as earlier ones may still be on screen
+---@type table<string, ProgressReflection.Record[]>
+local merged = {} -- both lists of a key as one, built when first asked for
+
+--- The kills of a boss, newest first.
 ---@param key string
 ---@return ProgressReflection.Record[]?
-function ns.PastFights(key) return ProgressReflectionDB.fights and ProgressReflectionDB.fights[key] end
+function ns.PastFights(key)
+  local saved = ProgressReflectionDB.fights and ProgressReflectionDB.fights[key]
+  local held = unsaved[key]
+  if not held then return saved end
+  if not saved then return held end
+  local all = merged[key]
+  if all then return all end
+  all = {}
+  local s, h = 1, 1
+  while saved[s] or held[h] do
+    if not held[h] or (saved[s] and saved[s].date > held[h].date) then
+      all[#all + 1], s = saved[s], s + 1
+    else
+      all[#all + 1], h = held[h], h + 1
+    end
+  end
+  merged[key] = all
+  return all
+end
 
---- Every boss with saved kills, the most recently fought first. Difficulties of one encounter are kept
+--- Holds on to a kill that is not to be saved, as many per boss as are kept of the saved ones.
+---@param key string
+---@param record ProgressReflection.Record
+function ns.HoldFight(key, record)
+  local held = { record }
+  for i, older in ipairs(unsaved[key] or {}) do
+    if i >= ProgressReflectionSettings.keepKills then break end
+    held[i + 1] = older
+  end
+  unsaved[key], merged[key] = held, nil
+end
+
+--- Every boss with kills, the most recently fought first. Difficulties of one encounter are kept
 --- apart, so their names say which is which.
 ---@return ProgressReflection.Boss[]
 function ns.Bosses()
-  local bosses, named = {}, {}
-  for key, fights in pairs(ProgressReflectionDB.fights or {}) do
+  local bosses, named, keys = {}, {}, {}
+  for key in pairs(ProgressReflectionDB.fights or {}) do
+    keys[key] = true
+  end
+  for key in pairs(unsaved) do
+    keys[key] = true
+  end
+  for key in pairs(keys) do
+    local fights = ns.PastFights(key)
+    ---@cast fights -nil
     local name = fights[1].name or key:match("^mob:(.*)") or key
     bosses[#bosses + 1] = { key = key, name = name, fights = fights }
     named[name] = (named[name] or 0) + 1
@@ -31,7 +75,6 @@ end
 --- each type stays too, however old.
 ---@param key string
 ---@param record ProgressReflection.Record
----@return ProgressReflection.Record[] previous the kills saved before this one
 function ns.AddFight(key, record)
   local settings = ProgressReflectionSettings
   local fights = ProgressReflectionDB.fights or {}
@@ -54,8 +97,7 @@ function ns.AddFight(key, record)
   for i, candidate in ipairs(all) do
     if i <= settings.keepKills or best[candidate] then kept[#kept + 1] = candidate end
   end
-  fights[key] = kept
-  return previous
+  fights[key], merged[key] = kept, nil
 end
 
 --- 1 where more is better, -1 for damage taken.
@@ -80,20 +122,35 @@ function ns.BestFight(fights, type, first)
   return best
 end
 
---- Deletes one saved kill, and the boss with its last one.
+--- Takes a kill out of one of the lists, and the list with its last one.
+---@param lists table<string, ProgressReflection.Record[]>?
 ---@param key string
 ---@param record ProgressReflection.Record
-function ns.DeleteFight(key, record)
-  local fights = ProgressReflectionDB.fights[key]
+local function remove(lists, key, record)
+  local fights = lists and lists[key]
+  if not fights then return end
+  ---@cast lists -nil
   for i, candidate in ipairs(fights) do
     if candidate == record then
       table.remove(fights, i)
       break
     end
   end
-  if #fights == 0 then ProgressReflectionDB.fights[key] = nil end
+  if #fights == 0 then lists[key] = nil end
 end
 
---- Deletes every saved kill of a boss.
+--- Deletes one kill, and the boss with its last one.
 ---@param key string
-function ns.DeleteBoss(key) ProgressReflectionDB.fights[key] = nil end
+---@param record ProgressReflection.Record
+function ns.DeleteFight(key, record)
+  remove(ProgressReflectionDB.fights, key, record)
+  remove(unsaved, key, record)
+  merged[key] = nil
+end
+
+--- Deletes every kill of a boss.
+---@param key string
+function ns.DeleteBoss(key)
+  if ProgressReflectionDB.fights then ProgressReflectionDB.fights[key] = nil end
+  unsaved[key], merged[key] = nil, nil
+end
