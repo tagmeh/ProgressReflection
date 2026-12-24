@@ -1,0 +1,43 @@
+# Pushing a tag such as v0.1.0 publishes a release with the addon zip attached.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version and collect its changelog entry
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          toc=$(sed -n 's/^## Version: *//p' ProgressReflection.toc | tr -d '\r')
+          if [ "$version" != "$toc" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $toc in ProgressReflection.toc"
+            exit 1
+          fi
+          tr -d '\r' < CHANGELOG.md |
+            awk -v heading="## $version" '/^## / { found = $0 == heading; next } found' > "$RUNNER_TEMP/notes.md"
+          if ! grep -q . "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no entry under ## $version"
+            exit 1
+          fi
+
+      # The folder in the zip must be named after the .toc file. Dot files are for development only.
+      - name: Build the zip
+        run: |
+          git archive --format=zip --prefix=ProgressReflection/ \
+            -o "ProgressReflection-${GITHUB_REF_NAME#v}.zip" HEAD . ':(exclude).*'
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "ProgressReflection-${GITHUB_REF_NAME#v}.zip" \
+            --title "Progress Reflection ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
