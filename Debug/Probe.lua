@@ -1,7 +1,8 @@
 -- Temporary: records what C_DamageMeter returns around boss fights, into ProgressReflectionDB.probe.
 -- For testing, any other fight is recorded as a stand-in boss ("test fight").
 -- Secret values are never stored, only marked as "<secret type>". Remove once the findings are in.
-local _, ns = ...
+---@class ProgressReflection
+local ns = select(2, ...)
 
 -- The in-combat cap is lower so a long fight never crowds out the after-fight snapshots.
 local KEEP_FIGHTS, MAX_DURING, MAX_SNAPSHOTS = 10, 30, 60
@@ -10,6 +11,10 @@ local TYPES = { "DamageDone", "Dps", "DamageTaken" }
 local fight -- the fight still being recorded
 local ticker
 
+--- A storable form of a value, with secrets only marked.
+---@param value any
+---@param depth integer?
+---@return any
 local function describe(value, depth)
   if issecretvalue(value) then return "<secret " .. type(value) .. ">" end
   local kind = type(value)
@@ -23,14 +28,20 @@ local function describe(value, depth)
   return out
 end
 
--- Returns the raw result (nil on error) and its storable form.
+--- Calls fn, catching its errors.
+---@param fn function
+---@param ... any
+---@return any result nil on error
+---@return any stored
 local function call(fn, ...)
   local ok, result = pcall(fn, ...)
   if ok then return result, describe(result) end
   return nil, "error: " .. tostring(describe(result))
 end
 
--- The local player's row, or nil when it cannot be told apart.
+--- The local player's row, or nil when it cannot be told apart.
+---@param session table
+---@return table?
 local function findPlayer(session)
   local ok, found = pcall(function()
     for _, source in ipairs(session.combatSources) do
@@ -40,6 +51,9 @@ local function findPlayer(session)
   return ok and found or nil
 end
 
+--- Appends what the damage meter returns right now.
+---@param target table
+---@param reason string
 local function snapshot(target, reason)
   if #target.snapshots >= MAX_SNAPSHOTS then return end
   local current = Enum.DamageMeterSessionType.Current
@@ -61,13 +75,12 @@ local function snapshot(target, reason)
     local player = session and findPlayer(session)
     if player then
       result.player = describe(player)
-      result.spellsBySourceGUID = select(2,
-        call(C_DamageMeter.GetCombatSessionSourceFromType, current, meterType, player.sourceGUID))
+      result.spellsBySourceGUID =
+        select(2, call(C_DamageMeter.GetCombatSessionSourceFromType, current, meterType, player.sourceGUID))
     end
     ---@diagnostic disable-next-line: param-type-mismatch (the definitions type unit tokens too narrowly)
     local guid = UnitGUID("player")
-    result.spellsByUnitGUID = select(2,
-      call(C_DamageMeter.GetCombatSessionSourceFromType, current, meterType, guid))
+    result.spellsByUnitGUID = select(2, call(C_DamageMeter.GetCombatSessionSourceFromType, current, meterType, guid))
     entry[name] = result
   end
 
@@ -76,14 +89,17 @@ local function snapshot(target, reason)
     local last = assert(sessions)[#sessions]
     entry.sessionCount = #sessions
     entry.lastSession = describe(last)
-    entry.lastSessionByID = select(2,
-      call(C_DamageMeter.GetCombatSessionFromID, last.sessionID, Enum.DamageMeterType.DamageDone))
+    entry.lastSessionByID =
+      select(2, call(C_DamageMeter.GetCombatSessionFromID, last.sessionID, Enum.DamageMeterType.DamageDone))
   end)
   if not ok then entry.sessions = stored end
 
   target.snapshots[#target.snapshots + 1] = entry
 end
 
+--- Adds a log entry, dropping the oldest beyond the limit.
+---@param info table
+---@return table
 local function newFight(info)
   local log = ProgressReflectionDB.probe or {}
   ProgressReflectionDB.probe = log
@@ -105,16 +121,21 @@ local function newFight(info)
   return info
 end
 
+--- Stops the in-combat snapshots.
 local function stopTicker()
   if ticker then ticker:Cancel() end
   ticker = nil
 end
 
+--- Closes a fight's recording.
+---@param target table
 local function finish(target)
   if fight == target then fight = nil end
   print("Progress Reflection probe: fight recorded. /reload writes it to disk.")
 end
 
+--- Starts recording a fight.
+---@param info table
 local function startFight(info)
   stopTicker()
   local target = newFight(info)
@@ -124,7 +145,9 @@ local function startFight(info)
   local seconds = 0
   ticker = C_Timer.NewTicker(1, function()
     seconds = seconds + 1
-    if (seconds == 3 or seconds % 10 == 0) and #target.snapshots < MAX_DURING then
+    if ProgressReflectionSettings.disabled then
+      stopTicker()
+    elseif (seconds == 3 or seconds % 10 == 0) and #target.snapshots < MAX_DURING then
       snapshot(target, "during, " .. seconds .. "s")
     end
   end)
@@ -137,12 +160,11 @@ frame:RegisterEvent("ENCOUNTER_END")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
 frame:SetScript("OnEvent", function(_, event, ...)
+  if ProgressReflectionSettings.disabled then return end
   if event == "ENCOUNTER_START" then
     local encounterID, encounterName, difficultyID, groupSize = ...
     -- Combat can begin just before the encounter does: the real boss replaces that stand-in.
-    if fight and not fight.encounterID and not fight.ended then
-      table.remove(ProgressReflectionDB.probe)
-    end
+    if fight and not fight.encounterID and not fight.ended then table.remove(ProgressReflectionDB.probe) end
     startFight({
       encounterID = encounterID,
       encounterName = describe(encounterName),
@@ -189,11 +211,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
   end
 end)
 
--- /reflection probe: one snapshot now, inside or outside a boss fight.
+--- /pr probe: one snapshot now, inside or outside a boss fight.
 function ns.Probe()
   -- Back-to-back manual snapshots share one entry, so they never push boss fights out of the log.
   local previous = (ProgressReflectionDB.probe or {})[#(ProgressReflectionDB.probe or {})]
-  local target = fight or (previous and previous.encounterName == "manual" and previous)
+  local target = fight
+    or (previous and previous.encounterName == "manual" and previous)
     or newFight({ encounterName = "manual" })
   snapshot(target, "manual")
   print("Progress Reflection probe: snapshot taken. /reload writes it to disk.")

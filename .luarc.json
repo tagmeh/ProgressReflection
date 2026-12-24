@@ -26,6 +26,21 @@
     "DAMAGE_METER_TYPE_DAMAGE_DONE",
     "DAMAGE_METER_TYPE_DAMAGE_TAKEN",
     "DAMAGE_METER_TYPE_HEALING_DONE",
-    "wipe"
+    "wipe",
+    "UnitGUID",
+    "C_Spell",
+    "DamageMeter",
+    "DAMAGE_METER_LOCK_WINDOW",
+    "DAMAGE_METER_UNLOCK_WINDOW",
+    "DAMAGE_METER_HIDE_WINDOW",
+    "ScrollUtil",
+    "ScrollBoxConstants",
+    "CreateDataProvider",
+    "CreateScrollBoxListLinearView",
+    "StaticPopup_Show",
+    "StaticPopupDialogs",
+    "UISpecialFrames",
+    "YES",
+    "NO"
   ]
 }

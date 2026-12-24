@@ -6,11 +6,21 @@
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## SavedVariables: ProgressReflectionSettings
 ## SavedVariablesPerCharacter: ProgressReflectionDB
-Locales.lua
-Settings.lua
-MinimapButton.lua
-Core.lua
-Curve.lua
-History.lua
-Meter.lua
-Probe.lua
+Core\Locales.lua
+UI\Settings.lua
+UI\MinimapButton.lua
+Core\Init.lua
+Core\Commands.lua
+Data\Types.lua
+Data\DamageMeter.lua
+Data\Curve.lua
+Data\History.lua
+Data\Abilities.lua
+Data\Sort.lua
+UI\Widgets.lua
+Core\FightTracker.lua
+UI\Meter.lua
+UI\Breakdown.lua
+UI\KillsWindow.lua
+UI\CompareWindow.lua
+Debug\Probe.lua

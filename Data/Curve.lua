@@ -2,25 +2,43 @@
 -- The damage meter only gives totals, so the shape comes from UNIT_COMBAT hits and is scaled to the meter's
 -- total. Where the game keeps hit sizes secret, every hit counts the same. Secrets are never stored.
 -- The API definitions type issecretvalue's argument too narrowly.
+-- The API definitions type issecretvalue's argument too narrowly.
 ---@diagnostic disable: param-type-mismatch
-local _, ns = ...
+---@class ProgressReflection
+local ns = select(2, ...)
 
 local STEP = 0.5 -- seconds per saved point
 local OPENING = 0.5 -- the hit that starts a fight can arrive just before combat does
 
--- What the meter window can show. unit and action say which hits shape that type's curve.
-ns.TYPES = {
-  { key = "done", meterType = Enum.DamageMeterType.DamageDone, label = DAMAGE_METER_TYPE_DAMAGE_DONE,
-    unit = "target", action = "WOUND" },
-  { key = "taken", meterType = Enum.DamageMeterType.DamageTaken, label = DAMAGE_METER_TYPE_DAMAGE_TAKEN,
-    unit = "player", action = "WOUND" },
-  { key = "healing", meterType = Enum.DamageMeterType.HealingDone, label = DAMAGE_METER_TYPE_HEALING_DONE,
-    unit = "player", action = "HEAL" },
-}
-
 local recording -- hits of the fight in progress, by type key
 local lastHit = {}
+local CAST_OPENING = 2 -- the opening spell can still be in flight when combat begins
+local recentCasts = {}
 
+--- Adds one cast, for comparing how often each spell was used.
+---@param casts table<integer, integer>
+---@param spellID integer
+local function count(casts, spellID) casts[spellID] = (casts[spellID] or 0) + 1 end
+
+--- Records a cast of the player's, or remembers it in case it opens a fight.
+---@param spellID integer
+local function onCast(spellID)
+  if issecretvalue(spellID) then return end
+  if recording then
+    count(recording.casts, spellID)
+  else
+    local now = GetTime()
+    while recentCasts[1] and now - recentCasts[1].time > CAST_OPENING do
+      table.remove(recentCasts, 1)
+    end
+    recentCasts[#recentCasts + 1] = { time = now, spellID = spellID }
+  end
+end
+
+--- Appends a hit. A secret size counts as one.
+---@param hits ProgressReflection.Hit[]|{ secret: boolean? }
+---@param time number
+---@param amount number
 local function add(hits, time, amount)
   if issecretvalue(amount) then
     hits.secret = true
@@ -29,6 +47,10 @@ local function add(hits, time, amount)
   hits[#hits + 1] = { time = time, amount = amount }
 end
 
+--- Records a UNIT_COMBAT hit for every type it shapes.
+---@param unit string
+---@param action string
+---@param amount number
 local function onHit(unit, action, amount)
   if unit == "target" then
     local hostile = UnitCanAttack("player", "target")
@@ -51,9 +73,18 @@ for _, unit in ipairs({ "player", "target" }) do
   frame:SetScript("OnEvent", function(_, _, _, action, _, amount) onHit(unit, action, amount) end)
 end
 
+local castFrame = CreateFrame("Frame")
+castFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+castFrame:SetScript("OnEvent", function(_, _, _, _, spellID) onCast(spellID) end)
+
+--- Begins recording hits and casts, keeping the ones that opened the fight.
 function ns.CurveStart()
-  recording = {}
+  recording = { casts = {} }
   local now = GetTime()
+  for _, cast in ipairs(recentCasts) do
+    if now - cast.time <= CAST_OPENING then count(recording.casts, cast.spellID) end
+  end
+  wipe(recentCasts)
   for _, kind in ipairs(ns.TYPES) do
     recording[kind.key] = {}
     local hit = lastHit[kind.key]
@@ -62,13 +93,20 @@ function ns.CurveStart()
   wipe(lastHit)
 end
 
+--- Ends the recording.
+---@return table? hits by type key, plus casts
 function ns.CurveStop()
   local hits = recording
   recording = nil
   return hits
 end
 
--- The running total at every half second, or nil when no hit was seen.
+--- The running total at every half second, or nil when no hit was seen.
+---@param hits ProgressReflection.Hit[]|{ secret: boolean? }
+---@param startTime number
+---@param duration number
+---@param total number
+---@return number[]?
 function ns.CurveBuild(hits, startTime, duration, total)
   local steps = math.max(1, math.ceil(duration / STEP))
   local bins, sum = {}, 0
@@ -87,7 +125,12 @@ function ns.CurveBuild(hits, startTime, duration, total)
   return curve
 end
 
--- A past fight's running total after this many seconds. Without a curve it grows evenly.
+--- A past fight's running total after this many seconds. Without a curve it grows evenly.
+---@param curve number[]?
+---@param total number
+---@param duration number
+---@param elapsed number
+---@return number
 function ns.CurveAt(curve, total, duration, elapsed)
   if elapsed >= duration then return total end
   if not curve then return total * elapsed / duration end

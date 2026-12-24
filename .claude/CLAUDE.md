@@ -8,6 +8,17 @@ The player sees only their own damage done per second and damage taken per secon
 against their previous successful kills of that boss: ideally a live meter racing a "ghost" of a past kill,
 otherwise a comparison (including damage breakdown) after the kill.
 
+## Layout
+Load order is the TOC's. Files share one table (`ns`, class `ProgressReflection`).
+- `Core/`: locales (loaded first), startup, slash commands, the combat watcher that saves fights.
+- `Data/`: types (`Types.lua`), damage meter reads, curves, saved kills, ability grouping, sorting. No frames
+  except the event listeners in `Curve.lua`.
+- `UI/`: one window or control per file; what several use is in `Widgets.lua`.
+- `Debug/`: the temporary probe.
+
+Every function has a `---` doc comment and LuaCATS `---@param` / `---@return`. Widgets are typed
+`ProgressReflection.Widget` (the API definitions have no widget classes).
+
 ## Platform limits
 Tested 2026-12-23 in one open-world mob fight (Combat restriction only, no boss encounter yet):
 - C_DamageMeter returned data although GetCVarBool("damageMeterEnabled") was false.
@@ -27,9 +38,17 @@ Tested 2026-12-23 in one open-world mob fight (Combat restriction only, no boss 
 - A ghost's curve comes from UNIT_COMBAT on "player" and "target" (no source, no spell), scaled to the
   meter's total. Tested 2026-12-23 on open-world mobs: the amount is secret, so every hit weighs the same
   (saved fights have secretHits = true). The timing is captured.
+- Each saved kill also keeps spells = per-type {id, total, creature} from the meter, and casts = counts from
+  UNIT_SPELLCAST_SUCCEEDED, for the coming per-ability comparison. The meter has no hit or proc counts.
+  Checked 2026-12-23: both are saved. Cast and damage IDs differ (Arcane Missiles casts 5143, damages 7268)
+  and ranks have own IDs, so abilities are matched by name. Spell fields are secret in combat; the live
+  breakdown passes them to SetTexture/SetText/SetValue and C_Spell lookups (not yet tested in the client).
+  Addons cannot read the combat log file.
+- The meter copies the geometry of Blizzard_DamageMeter's session window and reads the global DamageMeter's
+  Edit Mode settings (GetBarHeight, GetBarSpacing, GetTextScale, GetBackgroundAlpha, GetWindowAlpha).
 - A secret cannot be compared, so the current fight cannot be sorted among the ghosts until combat ends.
 - One meter session does not equal one fight: a pull within seconds of the last carries on in the same
-  session, and its duration can grow about 3 s after combat ends. `History.lua` therefore times fights
+  session, and its duration can grow about 3 s after combat ends. `Core/FightTracker.lua` therefore times fights
   with GetTime() and subtracts what the session already held when the fight began.
 
 Still from API docs and community reports, not tested:
@@ -46,8 +65,8 @@ Still from API docs and community reports, not tested:
   ENCOUNTER_START / ENCOUNTER_END.
 
 ## Probe (temporary)
-`Probe.lua` records C_DamageMeter returns around encounters (any other fight counts as a stand-in
-"test fight", which has no Encounter restriction) and on `/reflection probe`, into
+`Debug/Probe.lua` records C_DamageMeter returns around encounters (any other fight counts as a stand-in
+"test fight", which has no Encounter restriction) and on `/pr probe`, into
 `ProgressReflectionDB.probe`, readable after /reload in
 WTF/Account/<account>/<realm>/<character>/SavedVariables/ProgressReflection.lua. Delete it once findings are
 written above.
@@ -73,5 +92,6 @@ https://github.com/Gethe/wow-ui-source/tree/forever/Interface/AddOns
 
 ## Checks
 - "$HOME/.vscode/extensions/sumneko.lua-3.19.4-win32-x64/server/bin/lua-language-server.exe" --check="$PWD" --checklevel=Warning
+- "$APPDATA/Code/User/globalStorage/johnnymorganz.stylua/stylua.exe" --check Core Data UI Debug
 - Refresh API types after a game patch:
   curl -fsSL --create-dirs -o .luals/forever-api.d.lua https://wowaddons.gg/forever-api.d.lua
