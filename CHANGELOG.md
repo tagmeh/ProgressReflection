@@ -2,9 +2,9 @@
 
 ### Changed
 
-- Hiding the meter now lasts until you reload or log in again, per the "Visbility" setting.
-- The "Show meter" checkbox is gone. Use `/pr hide` and `/pr show`; The "Visbility" setting now controls when the meter is shown.
-- Per-second values are written as decimal, instead of as whole numbers.
+- Hiding the meter now lasts until you reload or log in again, per the "Visibility" setting.
+- The "Show meter" checkbox is gone. Use `/pr hide` and `/pr show`; The "Visibility" setting now controls when the meter is shown.
+- Per-second values are written with a decimal, instead of as whole numbers.
 
 ### Fixed
 
