@@ -64,7 +64,7 @@ end
 local function confirmDeleteAll()
   ns.Confirm(ns.T("confirm_delete_all"), function()
     ns.DeleteAll()
-    ns.KillsChanged()
+    ns.WindowRefresh()
     ns.MeterKillsChanged()
   end)
 end

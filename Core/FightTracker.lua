@@ -131,6 +131,8 @@ local function save()
     curve = {},
     spells = spells,
     casts = hits.casts,
+    -- A world boss is saved under its name like any mob, so its kills say what it is.
+    boss = kind == "boss" or nil,
   }
   for _, kind in ipairs(ns.TYPES) do
     local typeHits = hits[kind.key]
@@ -149,7 +151,7 @@ local function save()
     ns.HoldFight(key, record)
   end
   ns.MeterResult(key, name, record, previous)
-  ns.KillsChanged()
+  ns.WindowRefresh()
   if saving and settings.debug then
     print(ns.T("kill_saved", name, record.duration, record.done / record.duration, record.taken / record.duration))
   end

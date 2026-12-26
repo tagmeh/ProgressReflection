@@ -27,11 +27,13 @@
 ---@field spells table<ProgressReflection.TypeKey, ProgressReflection.Spell[]>? Missing in old saves.
 ---@field casts table<integer, integer>? Casts per spell ID, missing in old saves.
 ---@field secretHits boolean? The game kept hit sizes secret.
+---@field boss boolean? An encounter or world boss; missing in old saves.
 
 ---@class ProgressReflection.Boss
 ---@field key string "encounter:<id>:<difficulty>" or "mob:<name>".
 ---@field name string
 ---@field fights ProgressReflection.Record[] Newest first.
+---@field isBoss boolean An encounter or world boss, not a mob.
 
 ---@class ProgressReflection.Ability One line of a damage breakdown.
 ---@field id integer Spell ID, possibly secret when live.
@@ -74,6 +76,7 @@
 ---@field keepBest boolean? Keep the best kill of each type, or the best n shown, beyond that number.
 ---@field minSeconds integer? Shorter fights are not saved.
 ---@field debug boolean? Chat messages and the probe.
+---@field bossesOnly boolean? The kill and comparison windows list bosses only.
 ---@field meterVisibility "always"|"combat"|"nocombat"|"instance"?
 ---@class ProgressReflection
 local ns = select(2, ...)
@@ -109,7 +112,7 @@ ns.TYPES = {
 function ns.SetMeterType(key)
   ProgressReflectionSettings.meterType = key
   ns.MeterRefresh()
-  ns.CompareRefresh()
+  ns.WindowRefresh()
 end
 
 --- The meter type picked in the meter window.

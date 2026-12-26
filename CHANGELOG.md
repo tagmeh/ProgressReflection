@@ -1,3 +1,16 @@
+## 0.1.4
+
+### Added
+
+- "Saved kills" and "Close" buttons in the comparison window. "Saved kills" takes you to that window, at the same mob.
+- A "Bosses only" checkbox in the saved kills and comparison windows. World bosses killed with an earlier version are not known to be bosses, so it hides them until you kill them again.
+
+### Changed
+
+- The saved boss kills window is now "Saved kills", with a "Mob" column and a "Delete mob" button, as it lists mobs too.
+- Saved kills and the kill comparison are now two views of one window, instead of two windows.
+- The addon's description covers mobs as well as bosses.
+
 ## 0.1.3
 
 ### Added

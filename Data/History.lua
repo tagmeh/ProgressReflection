@@ -58,7 +58,11 @@ function ns.Bosses()
     local fights = ns.PastFights(key)
     ---@cast fights -nil
     local name = fights[1].name or key:match("^mob:(.*)") or key
-    bosses[#bosses + 1] = { key = key, name = name, fights = fights }
+    local isBoss = key:match("^encounter:") ~= nil
+    for _, fight in ipairs(fights) do
+      isBoss = isBoss or fight.boss == true
+    end
+    bosses[#bosses + 1] = { key = key, name = name, fights = fights, isBoss = isBoss }
     named[name] = (named[name] or 0) + 1
   end
   for _, boss in ipairs(bosses) do
@@ -69,6 +73,18 @@ function ns.Bosses()
   end
   table.sort(bosses, function(a, b) return a.fights[1].date > b.fights[1].date end)
   return bosses
+end
+
+--- What the kill and comparison windows list: every boss and mob, or with "Bosses only" the bosses.
+---@return ProgressReflection.Boss[]
+function ns.ListedBosses()
+  local bosses = ns.Bosses()
+  if not ProgressReflectionSettings.bossesOnly then return bosses end
+  local listed = {}
+  for _, boss in ipairs(bosses) do
+    if boss.isBoss then listed[#listed + 1] = boss end
+  end
+  return listed
 end
 
 --- Saves a kill and drops those beyond the chosen number, oldest first. With keepBest, the best kill of

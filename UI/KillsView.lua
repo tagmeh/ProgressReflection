@@ -1,20 +1,20 @@
--- The saved boss kills: bosses on the left, the chosen boss's kills on the right, in a standard panel.
+-- The window's view of the saved kills: bosses and mobs on the left, the chosen one's kills on the right.
 ---@class ProgressReflection
 local ns = select(2, ...)
 
 local ROW_HEIGHT = 20
-local BOSS_WIDTH = 200
+local BOSS_WIDTH = ns.PANEL_LEFT
 
 -- Right-hand columns: where each starts and how wide it is.
 local COLUMNS = {
-  { label = "column_date", x = 6, width = 90 },
-  { label = "column_length", x = 100, width = 45 },
-  { x = 150, width = 100, type = "done" },
-  { x = 254, width = 100, type = "taken" },
-  { x = 358, width = 80, type = "healing" },
+  { label = "column_date", x = 6, width = 100 },
+  { label = "column_length", x = 112, width = 50 },
+  { x = 170, width = 130, type = "done" },
+  { x = 306, width = 130, type = "taken" },
+  { x = 442, width = 115, type = "healing" },
 }
 
-local panel, bossList, killList, deleteKill, deleteBoss, compare
+local view, bossList, killList, deleteKill, deleteBoss, compare
 local selectedKey, selectedKill, selectedName
 local bestKills = {} -- the shown boss's best kill of each type, marked in its column
 -- How the two lists are sorted, or nil for their own order: most recent first.
@@ -87,7 +87,7 @@ end
 
 --- Fills both lists from the saved kills.
 local function refresh()
-  local bosses = ns.Bosses()
+  local bosses = ns.ListedBosses()
   local chosen
   for _, boss in ipairs(bosses) do
     if boss.key == selectedKey then chosen = boss end
@@ -120,7 +120,8 @@ local function refresh()
 
   bossList:SetDataProvider(CreateDataProvider(bosses), ScrollBoxConstants.RetainScrollPosition)
   killList:SetDataProvider(CreateDataProvider(kills), ScrollBoxConstants.RetainScrollPosition)
-  panel.empty:SetShown(not chosen)
+  view.empty:SetText(ns.T(ProgressReflectionSettings.bossesOnly and "no_boss_kills" or "no_kills"))
+  view.empty:SetShown(not chosen)
   deleteKill:SetEnabled(selectedKill ~= nil)
   deleteBoss:SetEnabled(chosen ~= nil)
   compare:SetEnabled(chosen ~= nil)
@@ -181,27 +182,15 @@ end
 ---@param init fun(row: table, item: any)
 ---@return table
 local function createList(init)
-  local box = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
-  local bar = CreateFrame("EventFrame", nil, panel, "MinimalScrollBar")
+  local box = CreateFrame("Frame", nil, view, "WowScrollBoxList")
+  local bar = CreateFrame("EventFrame", nil, view, "MinimalScrollBar")
   bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0)
   bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
-  local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(ROW_HEIGHT)
-  view:SetElementInitializer("Button", init)
-  ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
+  local layout = CreateScrollBoxListLinearView()
+  layout:SetElementExtent(ROW_HEIGHT)
+  layout:SetElementInitializer("Button", init)
+  ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, layout)
   return box
-end
-
---- A button in the game's style.
----@param label string locale key
----@param onClick fun()
----@return table
-local function createButton(label, onClick)
-  local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-  button:SetSize(140, 22)
-  button:SetText(ns.T(label))
-  button:SetScript("OnClick", onClick)
-  return button
 end
 
 --- Deleting cannot be undone, so it is confirmed first.
@@ -210,29 +199,16 @@ end
 local function confirm(text, action)
   ns.Confirm(text, function()
     action()
-    ns.KillsChanged()
+    ns.WindowRefresh()
     ns.MeterKillsChanged()
   end)
 end
 
---- Creates the panel, hidden.
+--- Creates the view, hidden.
 local function build()
-  panel = CreateFrame("Frame", "ProgressReflectionKills", UIParent, "ButtonFrameTemplate")
-  panel:SetSize(700, 420)
-  panel:SetPoint("CENTER")
-  panel:SetFrameStrata("HIGH")
-  panel:SetToplevel(true)
-  panel:SetClampedToScreen(true)
-  panel:SetMovable(true)
-  panel:EnableMouse(true)
-  panel:RegisterForDrag("LeftButton")
-  panel:SetScript("OnDragStart", panel.StartMoving)
-  panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-  panel:SetTitle(ns.T("saved_kills"))
-  panel:SetPortraitToAsset("Interface\\Icons\\INV_Misc_PocketWatch_01")
-  table.insert(UISpecialFrames, "ProgressReflectionKills") -- closes with Escape
+  view = ns.CreateView("saved_kills", refresh)
 
-  local inset = panel.Inset
+  local inset = view.Inset
   bossList = createList(initBoss)
   bossList:SetPoint("TOPLEFT", inset, "TOPLEFT", 6, -26)
   bossList:SetPoint("BOTTOMRIGHT", inset, "BOTTOMLEFT", BOSS_WIDTH, 6)
@@ -240,59 +216,59 @@ local function build()
   killList:SetPoint("TOPLEFT", inset, "TOPLEFT", BOSS_WIDTH + 24, -26)
   killList:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -22, 6)
 
-  bossHeading = ns.CreateSortHeading(panel, BOSS_WIDTH - 40, function()
+  bossHeading = ns.CreateSortHeading(view, BOSS_WIDTH - 40, function()
     bossSort = ns.NextSort(bossSort, "name", true)
     refresh()
   end)
   bossHeading:SetPoint("BOTTOMLEFT", bossList, "TOPLEFT", 6, 4)
   for i, column in ipairs(COLUMNS) do
-    killHeadings[i] = ns.CreateSortHeading(panel, column.width, function()
+    killHeadings[i] = ns.CreateSortHeading(view, column.width, function()
       killSort = ns.NextSort(killSort, i)
       refresh()
     end)
     killHeadings[i]:SetPoint("BOTTOMLEFT", killList, "TOPLEFT", column.x, 4)
   end
 
-  local legend = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local legend = view:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   legend:SetPoint("BOTTOMLEFT", 158, 10)
   legend:SetText(ns.T("best_legend"))
 
-  panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-  panel.empty:SetPoint("CENTER", inset)
-  panel.empty:SetText(ns.T("no_kills"))
+  view.empty = view:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+  view.empty:SetPoint("CENTER", inset)
 
-  deleteBoss = createButton("delete_boss", function()
+  deleteBoss = ns.CreateViewButton(view, "delete_boss", function()
     local key = selectedKey
     confirm(ns.T("confirm_delete_boss", selectedName), function() ns.DeleteBoss(key) end)
   end)
   deleteBoss:SetPoint("BOTTOMLEFT", 6, 4)
-  deleteKill = createButton("delete_kill", function()
+  deleteKill = ns.CreateViewButton(view, "delete_kill", function()
     local key, record = selectedKey, selectedKill
     confirm(ns.T("confirm_delete_kill", record.date:sub(6, 16)), function() ns.DeleteFight(key, record) end)
   end)
   deleteKill:SetPoint("BOTTOMRIGHT", -6, 4)
   -- The selected kill against the latest; the latest itself gets the default opponent.
-  compare = createButton("compare", function()
+  compare = ns.CreateViewButton(view, "compare", function()
     local fights = ns.PastFights(selectedKey)
     ---@cast fights -nil
     ns.OpenCompare(selectedKey, selectedKill ~= fights[1] and selectedKill or nil)
   end)
   compare:SetPoint("RIGHT", deleteKill, "LEFT", -4, 0)
-  panel:Hide()
 end
 
---- Opens or closes the saved kills window.
+--- Shows the saved kills at a boss or mob, and optionally one of its kills.
+---@param key string? the one fought last if nil or not listed
+---@param record ProgressReflection.Record?
+function ns.OpenKills(key, record)
+  if not view then build() end
+  selectedKey, selectedKill = key, record
+  ns.ShowView(view)
+end
+
+--- Opens the window at the saved kills of the meter's mob, or closes it if it shows them.
 function ns.ToggleKills()
-  if not panel then build() end
-  panel:SetShown(not panel:IsShown())
-  if not panel:IsShown() then return end
-  -- At the meter's enemy, else the one fought last.
-  selectedKey, selectedKill = ns.MeterKey(), nil
-  refresh()
-end
-
---- Redraws the windows that list saved kills.
-function ns.KillsChanged()
-  if panel and panel:IsShown() then refresh() end
-  ns.CompareRefresh()
+  if ns.ViewShown(view) then
+    ns.CloseWindow()
+  else
+    ns.OpenKills(ns.MeterKey())
+  end
 end

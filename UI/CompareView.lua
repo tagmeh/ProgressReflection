@@ -3,17 +3,17 @@
 ---@class ProgressReflection
 local ns = select(2, ...)
 
-local KILLS_WIDTH = 170
+local KILLS_WIDTH = ns.PANEL_LEFT
 local KILL_HEIGHT = 34
 
-local panel, killList, abilityList, typeName, bossDropdown, pastHeading, currentHeading
+local view, killList, abilityList, typeName, bossDropdown, pastHeading, currentHeading
 local selectedKey, selectedPast -- no past chosen: the default
 local lineSort -- nil: the abilities either fight did most with first
 
 --- The key of the boss fought last.
 ---@return string?
 local function latestBoss()
-  local boss = ns.Bosses()[1]
+  local boss = ns.ListedBosses()[1]
   return boss and boss.key
 end
 
@@ -108,13 +108,13 @@ local function refresh()
 
   local note
   if not current then
-    note = "no_kills"
+    note = ProgressReflectionSettings.bossesOnly and "no_boss_kills" or "no_kills"
   elseif not current.spells or (past and not past.spells) then
     note = "abilities_not_saved"
   elseif #lines == 0 then
     note = "no_abilities"
   end
-  panel.note:SetText(note and ns.T(note) or "")
+  view.note:SetText(note and ns.T(note) or "")
 end
 
 --- Fills a row of the earlier kills.
@@ -172,15 +172,15 @@ end
 ---@param init fun(row: table, item: any)
 ---@return table
 local function createList(frameType, height, spacing, init)
-  local box = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
-  local bar = CreateFrame("EventFrame", nil, panel, "MinimalScrollBar")
+  local box = CreateFrame("Frame", nil, view, "WowScrollBoxList")
+  local bar = CreateFrame("EventFrame", nil, view, "MinimalScrollBar")
   bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0)
   bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
-  local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(height)
-  view:SetPadding(0, 0, 0, 0, spacing)
-  view:SetElementInitializer(frameType, init)
-  ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
+  local layout = CreateScrollBoxListLinearView()
+  layout:SetElementExtent(height)
+  layout:SetPadding(0, 0, 0, 0, spacing)
+  layout:SetElementInitializer(frameType, init)
+  ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, layout)
   return box
 end
 
@@ -193,31 +193,27 @@ end
 ---@param y number
 ---@return ProgressReflection.Widget
 local function createHeading(font, point, relativeTo, relativePoint, x, y)
-  local text = panel:CreateFontString(nil, "OVERLAY", font)
+  local text = view:CreateFontString(nil, "OVERLAY", font)
   text:SetPoint(point, relativeTo, relativePoint, x, y)
   text:SetWordWrap(false)
   return text
 end
 
---- Creates the panel, hidden.
-local function build()
-  panel = CreateFrame("Frame", "ProgressReflectionCompare", UIParent, "ButtonFrameTemplate")
-  panel:SetSize(820, 440)
-  panel:SetPoint("CENTER")
-  panel:SetFrameStrata("HIGH")
-  panel:SetToplevel(true)
-  panel:SetClampedToScreen(true)
-  panel:SetMovable(true)
-  panel:EnableMouse(true)
-  panel:RegisterForDrag("LeftButton")
-  panel:SetScript("OnDragStart", panel.StartMoving)
-  panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-  panel:SetTitle(ns.T("compare_kills"))
-  panel:SetPortraitToAsset("Interface\\Icons\\INV_Misc_PocketWatch_01")
-  table.insert(UISpecialFrames, "ProgressReflectionCompare")
-  local inset = panel.Inset
+--- A mob on show makes way for a boss when the list is narrowed to bosses.
+local function dropUnlisted()
+  if not ProgressReflectionSettings.bossesOnly then return end
+  for _, boss in ipairs(ns.ListedBosses()) do
+    if boss.key == selectedKey then return end
+  end
+  selectedKey, selectedPast = nil, nil
+end
 
-  local dropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1ArrowDropdownTemplate")
+--- Creates the view, hidden.
+local function build()
+  view = ns.CreateView("compare_kills", refresh, dropUnlisted)
+  local inset = view.Inset
+
+  local dropdown = CreateFrame("DropdownButton", nil, view, "WowStyle1ArrowDropdownTemplate")
   dropdown:SetPoint("TOPLEFT", 62, -30)
   local function isSelected(key) return ns.SelectedType().key == key end
   dropdown:SetupMenu(function(_, root)
@@ -227,7 +223,7 @@ local function build()
   end)
   typeName = createHeading("GameFontNormalMed1", "LEFT", dropdown, "RIGHT", 2, 0)
 
-  bossDropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle2DropdownTemplate")
+  bossDropdown = CreateFrame("DropdownButton", nil, view, "WowStyle2DropdownTemplate")
   bossDropdown:SetPoint("TOP", 0, -30)
   bossDropdown:SetWidth(260)
   local function isBoss(key) return selectedKey == key end
@@ -237,10 +233,16 @@ local function build()
   end
   bossDropdown:SetupMenu(function(_, root)
     root:SetScrollMode(400)
-    for _, boss in ipairs(ns.Bosses()) do
+    for _, boss in ipairs(ns.ListedBosses()) do
       root:CreateRadio(boss.name, isBoss, chooseBoss, boss.key)
     end
   end)
+
+  -- Where the saved kills view has its Compare button, so one click there and back.
+  local back = ns.CreateViewButton(view, "saved_kills", function() ns.OpenKills(selectedKey, selectedPast) end)
+  back:SetPoint("BOTTOMRIGHT", -150, 4)
+  local close = ns.CreateViewButton(view, "close", ns.CloseWindow)
+  close:SetPoint("BOTTOMRIGHT", -6, 4)
 
   local height, spacing = ns.MeterStyle()
   killList = createList("Button", KILL_HEIGHT, 2, initKill)
@@ -252,7 +254,7 @@ local function build()
 
   createHeading("GameFontNormalSmall", "BOTTOMLEFT", killList, "TOPLEFT", 6, 6):SetText(ns.T("earlier_kills"))
   local function sortHeading(column, relativePoint)
-    local button = ns.CreateSortHeading(panel, 280, function()
+    local button = ns.CreateSortHeading(view, 280, function()
       lineSort = ns.NextSort(lineSort, column)
       refresh()
     end)
@@ -262,30 +264,23 @@ local function build()
   pastHeading = sortHeading("past", "TOPLEFT")
   currentHeading = sortHeading("current", "TOP")
 
-  panel.note = createHeading("GameFontDisable", "BOTTOM", panel, "BOTTOM", 0, 8)
-  panel:Hide()
+  view.note = createHeading("GameFontDisable", "BOTTOMLEFT", view, "BOTTOMLEFT", 12, 9)
 end
 
 --- Opens the comparison for a boss, optionally against a given earlier kill.
 ---@param key string? the meter's enemy if nil, else the one fought last
 ---@param record ProgressReflection.Record?
 function ns.OpenCompare(key, record)
-  if not panel then build() end
+  if not view then build() end
   selectedKey, selectedPast = key or ns.MeterKey() or latestBoss(), record
-  panel:Show()
-  refresh()
+  ns.ShowView(view)
 end
 
---- Opens the comparison of the meter's enemy, or closes it.
+--- Opens the window at the comparison of the meter's mob, or closes it if it shows that.
 function ns.ToggleCompare()
-  if panel and panel:IsShown() then
-    panel:Hide()
+  if ns.ViewShown(view) then
+    ns.CloseWindow()
   else
     ns.OpenCompare()
   end
-end
-
---- Redraws the comparison if it is open.
-function ns.CompareRefresh()
-  if panel and panel:IsShown() then refresh() end
 end
