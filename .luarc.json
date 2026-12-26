@@ -16,6 +16,8 @@
     "ProgressReflectionSectionHeaderMixin",
     "Settings",
     "CreateSettingsButtonInitializer",
+    "PanelTemplates_SetNumTabs",
+    "PanelTemplates_SetTab",
     "Minimap",
     "GameTooltip",
     "GameTooltip_Hide",

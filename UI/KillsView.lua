@@ -1,9 +1,8 @@
--- The window's view of the saved kills: bosses and mobs on the left, the chosen one's kills on the right.
+-- The Kills tab: the saved kills of the chosen boss or mob, the best of each type marked.
 ---@class ProgressReflection
 local ns = select(2, ...)
 
 local ROW_HEIGHT = 20
-local BOSS_WIDTH = ns.PANEL_LEFT
 
 -- Right-hand columns: where each starts and how wide it is.
 local COLUMNS = {
@@ -11,16 +10,13 @@ local COLUMNS = {
   { label = "column_length", x = 112, width = 50 },
   { x = 170, width = 130, type = "done" },
   { x = 306, width = 130, type = "taken" },
-  { x = 442, width = 115, type = "healing" },
+  { x = 442, width = 100, type = "healing" },
 }
 
-local view, bossList, killList, deleteKill, deleteBoss, compare
-local selectedKey, selectedKill, selectedName
+local killList
 local bestKills = {} -- the shown boss's best kill of each type, marked in its column
--- How the two lists are sorted, or nil for their own order: most recent first.
-local bossSort, killSort
----@type table
-local bossHeading
+-- How the list is sorted, or nil for its own order: most recent first.
+local killSort
 ---@type table[]
 local killHeadings = {}
 
@@ -74,79 +70,6 @@ local function createText(parent, font, x, width)
   return text
 end
 
---- Keeps the chosen row highlighted.
----@param row ProgressReflection.Widget
----@param selected boolean
-local function setSelected(row, selected)
-  if selected then
-    row:LockHighlight()
-  else
-    row:UnlockHighlight()
-  end
-end
-
---- Fills both lists from the saved kills.
-local function refresh()
-  local bosses = ns.ListedBosses()
-  local chosen
-  for _, boss in ipairs(bosses) do
-    if boss.key == selectedKey then chosen = boss end
-  end
-  chosen = chosen or bosses[1]
-  selectedKey, selectedName = chosen and chosen.key, chosen and chosen.name
-
-  local kills, stillThere = {}, false
-  for _, record in ipairs(chosen and chosen.fights or {}) do
-    kills[#kills + 1] = record
-    stillThere = stillThere or record == selectedKill
-  end
-  if not stillThere then selectedKill = nil end
-  -- With a single kill there is nothing to be the best of.
-  for _, kind in ipairs(ns.TYPES) do
-    bestKills[kind.key] = #kills > 1 and ns.BestFight(kills, kind.key, 1) or nil
-  end
-
-  -- Sorted only now, so the boss picked by default stays the most recent one.
-  ns.SortBy(bosses, bossSort, function(boss) return boss.name end)
-  ns.SortBy(kills, killSort, function(record) return sortValue(record, COLUMNS[killSort.column]) end)
-  bossHeading:SetSort(ns.T("column_boss"), bossSort)
-  for i, column in ipairs(COLUMNS) do
-    local label = column.label and ns.T(column.label)
-    for _, kind in ipairs(ns.TYPES) do
-      if kind.key == column.type then label = kind.label end
-    end
-    killHeadings[i]:SetSort(label, headingSort(killSort, i))
-  end
-
-  bossList:SetDataProvider(CreateDataProvider(bosses), ScrollBoxConstants.RetainScrollPosition)
-  killList:SetDataProvider(CreateDataProvider(kills), ScrollBoxConstants.RetainScrollPosition)
-  view.empty:SetText(ns.T(ProgressReflectionSettings.bossesOnly and "no_boss_kills" or "no_kills"))
-  view.empty:SetShown(not chosen)
-  deleteKill:SetEnabled(selectedKill ~= nil)
-  deleteBoss:SetEnabled(chosen ~= nil)
-  compare:SetEnabled(chosen ~= nil)
-end
-
---- Fills a row of the boss list.
----@param row ProgressReflection.Widget
----@param boss ProgressReflection.Boss
-local function initBoss(row, boss)
-  if not row.name then
-    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    row.name = createText(row, "GameFontNormal", 6, BOSS_WIDTH - 40)
-    row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.count:SetPoint("RIGHT", -4, 0)
-    row:SetScript("OnClick", function(self)
-      selectedKey, selectedKill = self.boss.key, nil
-      refresh()
-    end)
-  end
-  row.boss = boss
-  row.name:SetText(boss.name)
-  row.count:SetText(#boss.fights)
-  setSelected(row, boss.key == selectedKey)
-end
-
 --- Fills a row of the kill list.
 ---@param row ProgressReflection.Widget
 ---@param record ProgressReflection.Record
@@ -157,9 +80,30 @@ local function initKill(row, record)
     for i, column in ipairs(COLUMNS) do
       row.cells[i] = createText(row, "GameFontHighlightSmall", column.x, column.width)
     end
+    -- On the chosen row and the one under the mouse.
+    row.delete = CreateFrame("Button", nil, row, "UIPanelCloseButton")
+    row.delete:SetSize(ROW_HEIGHT, ROW_HEIGHT)
+    row.delete:SetPoint("RIGHT")
+    local function hover() row.delete:SetShown(row.record == ns.selection.kill or row:IsMouseOver()) end
+    row:SetScript("OnEnter", hover)
+    row:SetScript("OnLeave", hover)
+    row.delete:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(ns.T("delete_kill"))
+      GameTooltip:Show()
+    end)
+    row.delete:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+      hover()
+    end)
+    row.delete:SetScript("OnClick", function()
+      local key, kill = ns.selection.key, row.record
+      ---@cast key -nil
+      ns.ConfirmDelete(ns.T("confirm_delete_kill", kill.date:sub(6, 16)), function() ns.DeleteFight(key, kill) end)
+    end)
     row:SetScript("OnClick", function(self)
-      selectedKill = self.record
-      refresh()
+      ns.selection.kill = self.record
+      ns.WindowRefresh()
     end)
   end
   row.record = record
@@ -175,100 +119,57 @@ local function initKill(row, record)
       end
     end
   end
-  setSelected(row, record == selectedKill)
+  local selected = record == ns.selection.kill
+  row.delete:SetShown(selected or row:IsMouseOver())
+  if selected then
+    row:LockHighlight()
+  else
+    row:UnlockHighlight()
+  end
 end
 
---- A scrolling list with its scroll bar.
----@param init fun(row: table, item: any)
----@return table
-local function createList(init)
-  local box = CreateFrame("Frame", nil, view, "WowScrollBoxList")
-  local bar = CreateFrame("EventFrame", nil, view, "MinimalScrollBar")
-  bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0)
-  bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
-  local layout = CreateScrollBoxListLinearView()
-  layout:SetElementExtent(ROW_HEIGHT)
-  layout:SetElementInitializer("Button", init)
-  ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, layout)
-  return box
+--- Fills the kill list with a boss's or mob's kills.
+---@param chosen ProgressReflection.Boss
+local function refresh(chosen)
+  local kills = {}
+  for _, record in ipairs(chosen.fights) do
+    kills[#kills + 1] = record
+  end
+  -- With a single kill there is nothing to be the best of.
+  for _, kind in ipairs(ns.TYPES) do
+    bestKills[kind.key] = #kills > 1 and ns.BestFight(kills, kind.key, 1) or nil
+  end
+  ns.SortBy(kills, killSort, function(record) return sortValue(record, COLUMNS[killSort.column]) end)
+  for i, column in ipairs(COLUMNS) do
+    local label = column.label and ns.T(column.label)
+    for _, kind in ipairs(ns.TYPES) do
+      if kind.key == column.type then label = kind.label end
+    end
+    killHeadings[i]:SetSort(label, headingSort(killSort, i))
+  end
+  killList:SetDataProvider(CreateDataProvider(kills), ScrollBoxConstants.RetainScrollPosition)
 end
 
---- Deleting cannot be undone, so it is confirmed first.
----@param text string
----@param action fun()
-local function confirm(text, action)
-  ns.Confirm(text, function()
-    action()
-    ns.WindowRefresh()
-    ns.MeterKillsChanged()
-  end)
-end
-
---- Creates the view, hidden.
-local function build()
-  view = ns.CreateView("saved_kills", refresh)
-
+--- Creates the contents of the Kills tab.
+---@param view ProgressReflection.Widget
+---@return fun(chosen: ProgressReflection.Boss) refresh
+function ns.BuildKillsTab(view)
   local inset = view.Inset
-  bossList = createList(initBoss)
-  bossList:SetPoint("TOPLEFT", inset, "TOPLEFT", 6, -26)
-  bossList:SetPoint("BOTTOMRIGHT", inset, "BOTTOMLEFT", BOSS_WIDTH, 6)
-  killList = createList(initKill)
-  killList:SetPoint("TOPLEFT", inset, "TOPLEFT", BOSS_WIDTH + 24, -26)
+  killList = ns.CreateList(view, "Button", ROW_HEIGHT, 0, initKill)
+  killList:SetPoint("TOPLEFT", inset, "TOPLEFT", ns.PANEL_LEFT + 24, ns.LIST_Y)
   killList:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -22, 6)
-
-  bossHeading = ns.CreateSortHeading(view, BOSS_WIDTH - 40, function()
-    bossSort = ns.NextSort(bossSort, "name", true)
-    refresh()
-  end)
-  bossHeading:SetPoint("BOTTOMLEFT", bossList, "TOPLEFT", 6, 4)
   for i, column in ipairs(COLUMNS) do
     killHeadings[i] = ns.CreateSortHeading(view, column.width, function()
       killSort = ns.NextSort(killSort, i)
-      refresh()
+      ns.WindowRefresh()
     end)
-    killHeadings[i]:SetPoint("BOTTOMLEFT", killList, "TOPLEFT", column.x, 4)
+    killHeadings[i]:SetPoint("LEFT", inset, "TOPLEFT", ns.PANEL_LEFT + 24 + column.x, ns.HEADER_Y)
   end
+
+  ns.CreateDivider(view, inset, ns.PANEL_LEFT + 24, -22)
 
   local legend = view:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  legend:SetPoint("BOTTOMLEFT", 158, 10)
+  legend:SetPoint("BOTTOMLEFT", ns.PANEL_LEFT + 28, 10)
   legend:SetText(ns.T("best_legend"))
-
-  view.empty = view:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-  view.empty:SetPoint("CENTER", inset)
-
-  deleteBoss = ns.CreateViewButton(view, "delete_boss", function()
-    local key = selectedKey
-    confirm(ns.T("confirm_delete_boss", selectedName), function() ns.DeleteBoss(key) end)
-  end)
-  deleteBoss:SetPoint("BOTTOMLEFT", 6, 4)
-  deleteKill = ns.CreateViewButton(view, "delete_kill", function()
-    local key, record = selectedKey, selectedKill
-    confirm(ns.T("confirm_delete_kill", record.date:sub(6, 16)), function() ns.DeleteFight(key, record) end)
-  end)
-  deleteKill:SetPoint("BOTTOMRIGHT", -6, 4)
-  -- The selected kill against the latest; the latest itself gets the default opponent.
-  compare = ns.CreateViewButton(view, "compare", function()
-    local fights = ns.PastFights(selectedKey)
-    ---@cast fights -nil
-    ns.OpenCompare(selectedKey, selectedKill ~= fights[1] and selectedKill or nil)
-  end)
-  compare:SetPoint("RIGHT", deleteKill, "LEFT", -4, 0)
-end
-
---- Shows the saved kills at a boss or mob, and optionally one of its kills.
----@param key string? the one fought last if nil or not listed
----@param record ProgressReflection.Record?
-function ns.OpenKills(key, record)
-  if not view then build() end
-  selectedKey, selectedKill = key, record
-  ns.ShowView(view)
-end
-
---- Opens the window at the saved kills of the meter's mob, or closes it if it shows them.
-function ns.ToggleKills()
-  if ns.ViewShown(view) then
-    ns.CloseWindow()
-  else
-    ns.OpenKills(ns.MeterKey())
-  end
+  return refresh
 end

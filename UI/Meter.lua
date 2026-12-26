@@ -528,8 +528,7 @@ local function createSettingsDropdown()
   gear:HookScript("OnMouseUp", function() paint("hover-") end)
   gear:SetupMenu(function(_, root)
     local settings = ProgressReflectionSettings
-    root:CreateButton(ns.T("saved_kills"), function() ns.ToggleKills() end)
-    root:CreateButton(ns.T("compare_kills"), function() ns.OpenCompare() end)
+    root:CreateButton(ns.T("saved_kills"), function() ns.ToggleWindow() end)
     root:CreateButton(ns.T("settings"), function() ns.OpenSettings() end)
     root:CreateButton(
       settings.meterLocked and DAMAGE_METER_UNLOCK_WINDOW or DAMAGE_METER_LOCK_WINDOW,

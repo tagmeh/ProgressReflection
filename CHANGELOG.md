@@ -1,3 +1,14 @@
+## 0.1.5
+
+### Changed
+
+- Saved kills and the comparison are now one screen: your bosses and mobs on the left, and "Kills" and "Compare" tabs on the right. You pick a mob once and switch tabs.
+- Delete a single kill with the ✕ on its row.
+- A "Kills" heading over the mob list's counts sorts your mobs by how many kills are saved, like "Mob" sorts them by name.
+- On "Compare", you pick the earlier kill from a dropdown above its side, on the same row as the damage type.
+- "Close" replaces the "Compare", "Saved kills" and "Delete kill" buttons.
+- The meter's menu has one "Saved kills" entry, which opens the screen or closes it; "Compare kills" is gone.
+
 ## 0.1.4
 
 ### Added

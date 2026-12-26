@@ -2,7 +2,7 @@
 ## Title: Progress Reflection
 ## Notes: Race your own past kills: compare your damage done and damage taken per second on bosses and mobs.
 ## Author: Taggy Twoshields
-## Version: 0.1.4
+## Version: 0.1.5
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## SavedVariables: ProgressReflectionSettings
 ## SavedVariablesPerCharacter: ProgressReflectionDB
